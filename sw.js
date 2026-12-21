@@ -1,0 +1,29 @@
+const prefix = 'DeltaTune:' + self.registration.scope + ':';
+const version = prefix + '5.0-b6.1';
+const url = path => new URL(path, self.registration.scope).href;
+const shell = ['index.html','manifest.webmanifest','icon-192.png',
+  'icon-512.png','maskable-512.png','apple-touch-icon.png'].map(url);
+self.addEventListener('install', event => {
+  event.waitUntil(caches.open(version).then(cache =>
+    cache.addAll(shell.map(src => new Request(src,{cache:'reload'})))));
+});
+// Allow an active listening session to finish before activating an update.
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(prefix) && key !== version) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const requestUrl = new URL(event.request.url);
+  requestUrl.search = requestUrl.hash = '';
+  const key = requestUrl.href === url('./') ? shell[0] : requestUrl.href;
+  if (!shell.includes(key)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(version);
+    return await cache.match(key) || fetch(event.request);
+  })());
+});
