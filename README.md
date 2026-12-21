@@ -1,4 +1,4 @@
-# DeltaTune · v5.0 Beta 6
+# DeltaTune · v5.0 Beta 7
 
 DeltaTune membantu kau mencari bunyi pilihan sendiri melalui perbandingan A/B. Gunakan beberapa IEM untuk membina satu sasaran peribadi, kemudian padankan IEM lain dengan sasaran itu.
 
@@ -14,7 +14,7 @@ DeltaTune membantu kau mencari bunyi pilihan sendiri melalui perbandingan A/B. G
 
 - Mula dengan volum rendah yang selesa. Matikan EQ lain dan kekalkan kedudukan IEM, eartip, ANC serta volum sepanjang sesi.
 - Pilih sumber audio. Masukkan nama IEM dan fail respons frekuensi (FR) yang sepadan untuk membina sasaran rentas IEM. Gunakan data daripada sistem pengukuran yang sama. Asingkan 711 dan B&K 5128.
-- Tekan **Mula ujian**. Baca **Sedang diuji**, dengar kedua-dua sampel dan pilih yang kau suka. Jika perbezaan tidak jelas, pilih **Setara**. Gunakan **Undur** jika tersalah tekan.
+- Tekan **Mula ujian**. Baca **Sedang diuji**, dengar kedua-dua sampel dan pilih yang kau suka. Dengar A dan B hingga selesai. Dalam saringan A/B/C cari satu yang berbeza. Selepas pusingan pertama, ketik kad untuk membandingkan semula. Pilih **Setara** apabila kedua-duanya sama disukai. Pilih **Tak dapat bezakan** jika bunyi sukar dibezakan. Jawapan ini tidak mengubah anggaran pilihan. Gunakan **Undur** jika tersalah tekan.
 - Selepas ujian, semak hasil dan simpan sesi. Ulang dengan IEM lain. Sebelum menggunakan EQ baharu, semak FR IEM destinasi dan nilai preamp.
 - Ujian ini menganggar pilihan bunyi pada keadaan pendengaran semasa. Ia tidak mengukur HRTF sebenar atau mendiagnosis pendengaran. Berhenti jika rasa tidak selesa.
 

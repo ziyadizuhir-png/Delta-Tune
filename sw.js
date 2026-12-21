@@ -1,5 +1,5 @@
 const prefix = 'DeltaTune:' + self.registration.scope + ':';
-const version = prefix + '5.0-b6.1';
+const version = prefix + '5.0-b7.1';
 const url = path => new URL(path, self.registration.scope).href;
 const shell = ['index.html','manifest.webmanifest','icon-192.png',
   'icon-512.png','maskable-512.png','apple-touch-icon.png'].map(url);
