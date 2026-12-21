@@ -1,4 +1,8 @@
-# DeltaTune · v5.0 Beta 8
+# DeltaTune · v5.0 Beta 9 (pembangunan)
+
+Untuk mencuba branch ini, jalankan `python -m http.server 8000` dan buka http://localhost:8000. GitHub Pages menggunakan main. Ujian regresi memerlukan Python, Playwright dan Chromium. Jalankan `python tests/regression.py` dari akar repo.
+
+Auto-Clip v4 memilih fokus pendek dan menyambung muzik untuk pertukaran bebas. Dalam sweep, seret slider dan tandakan T sahaja atau S, T, E mengikut frekuensi menaik. Q automatik ialah anggaran. Saringan terperinci pilihan berada dalam Ringkasan sesi. Ambang hanya indikatif dan belum disahkan secara klinikal.
 
 DeltaTune membantu kau mencari bunyi pilihan sendiri melalui perbandingan A/B. Gunakan beberapa IEM untuk membina satu sasaran peribadi, kemudian padankan IEM lain dengan sasaran itu.
 
@@ -15,10 +19,10 @@ DeltaTune membantu kau mencari bunyi pilihan sendiri melalui perbandingan A/B. G
 - Mula dengan volum rendah yang selesa. Matikan EQ lain dan kekalkan kedudukan IEM, eartip, ANC serta volum sepanjang sesi.
 - Pilih sumber audio. Masukkan nama IEM dan fail respons frekuensi (FR) yang sepadan untuk membina sasaran rentas IEM. Gunakan data daripada sistem pengukuran yang sama. Asingkan 711 dan B&K 5128.
 1. Pilih lagu yang biasa didengar. Tunggu Auto-Clip siap dan masukkan FR jika mahu membina target rentas IEM.
-2. Tekan **Mula · Sweep 20 saat**. Kekalkan volum rendah, jangan naikkan volum apabila nada hilang. Tandakan maksimum dua kawasan yang terasa menonjol secara mendadak. Jika tiada tanda, pilih **Teruskan tanpa notch** selepas sweep.
+2. Tekan **Mula saringan · 20 saat**. Kekalkan volum rendah, jangan naikkan volum apabila nada hilang. Tandakan maksimum dua kawasan yang terasa menonjol secara mendadak. Jika tiada tanda, pilih **Teruskan tanpa notch** selepas sweep.
 3. Jika ada tanda, pasang semula IEM. Laraskan lokasi dan dengar tiga nada. Tekan **Tengah lebih kuat** hanya jika nada tengah jelas lebih kuat daripada kedua-dua jirannya. Potongan bermula pada −2 dB dan boleh dilaras sehingga −6 dB. Q 3, 5 atau 8 ialah pilihan lebar anggaran. Ini bukan ukuran akustik telinga. Tanda bertindih boleh digabungkan. Jika ragu, abaikan tanda.
 4. Dengan fail muzik, dengar A dan B. Satu petikan asal dan satu lagi dengan semua potongan calon. Hanya pilihan yang memihak kepada pembetulan mengaktifkan notch. Setara atau tidak pasti mengekalkan asal. Sumber tanpa fail muzik hanya menggunakan sweep sebagai saringan.
-5. Semasa ujian utama, tunggu semua sampel selesai sebelum bertukar bebas. Dalam A/B/C pilih yang berlainan. Dalam A/B pilih yang lebih sedap. **Setara** untuk dua pilihan sama disukai. **Tak dapat bezakan** tidak mengemas kini preference. Selepas dua kali tidak pasti bagi jalur adaptive yang sama, app beralih ke jalur lain.
+5. Semasa ujian utama, tunggu semua sampel selesai sebelum bertukar bebas. Dalam A/B/C pilih yang berlainan. Dalam A/B pilih yang lebih sedap. **Sama suka** untuk dua pilihan sama disukai. **Tak pasti · Langkau** tidak mengemas kini preference. Selepas dua kali tidak pasti bagi jalur adaptive yang sama, app beralih ke jalur lain.
 6. Semakan akhir membandingkan profil sesi termasuk notch dengan bunyi asal. Petikan berbeza diutamakan apabila tersedia. Untuk menilai penapis selepas fitting, pilih **Uji EQ secara buta** dalam AutoEQ. Tiga undian tidak mengubah target. Ujian menggunakan kadar sampel pelayar. Pembundaran eksport dan DSP pemain luar boleh menghasilkan perbezaan kecil.
 7. Notch sesi khusus IEM disimpan berasingan daripada CSV target. Notch menambah bilangan penapis PEQ. Semak had pemain sebelum eksport.
 
