@@ -448,7 +448,9 @@ function startAudio() {
     state.dwellStartedAt = 0;
     if(state.passOrder?.length)state['heardMs'+state.activeSide]=0;
   }
-  if (state.source === 'pink') {
+  playing9=null;
+  if (isSensitivityTrial()||state.source === 'pink') {
+    if(isSensitivityTrial())state.activeClipKey='screen-pink';
     const s = audioCtx.createBufferSource();
     s.buffer = createPinkNoiseBuffer();
     s.loop = true; s.connect(sourceBus); s.start(); srcNode = s;
@@ -472,6 +474,10 @@ function startAudio() {
 }
 
 function syncFileClipIfNeeded() {
+  if(isSensitivityTrial()){
+    if(state.isPlaying&&state.activeClipKey!=='screen-pink')startAudio();
+    return;
+  }
   if (!state.isPlaying || state.source !== 'file' || !state.customBuffer) return;
   const clip = getDesiredFileClip();
   if (!clip || clip.key === state.activeClipKey) return;
@@ -532,6 +538,13 @@ function weightingStages(sr){
 const trialLevels=new WeakMap();
 function matchExcerpt(fa,fb,sr){
  const r=state.currentTrial;
+ if(isSensitivityTrial()){
+   const cached=trialLevels.get(r);
+   if(cached?.key==='pink'+sr)return cached;
+   const result=measurePair(fa,fb,sr,createPinkNoiseBuffer(),Math.round(sr*minimumListeningMs()/1000));
+   if(result)trialLevels.set(r,{...result,key:'pink'+sr});
+   return result;
+ }
  if(!r||state.step!==2||!state.autoLevel||state.source!=='file'||!state.customBuffer||state.guided===false)return null;
  const clip=getDesiredFileClip(),key=state.trackSerial+'|'+clip.key+'|'+sr;
  const cached=trialLevels.get(r);if(cached?.key===key)return cached;

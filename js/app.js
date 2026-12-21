@@ -24,11 +24,32 @@ function renderReview(){
    if(session.fine?.some(v=>v))info.lastChild.append(uiElement('p','',DETAIL.map((b,i)=>b.freq+' Hz '+fineOf(session)[i].toFixed(2)+' dB').join(' · ')));
  }
  reviewBox.append(info);
+ const s=chosen[0];
+ if(chosen.length!==1||getSelectedSessions().length!==1||isDraft(s)||!s.posteriorStats||!s.bandTrialCounts||!validDistributions(s.posteriorDistributions))return;
+ const bandPanel=fold('Bukti setiap jalur · Perhalusi',uiElement('p','fineprint','Anggaran model berdasarkan jawapan dan klip. Pilih satu jalur untuk 2–4 perbandingan dan semakan akhir.'));
+ const add=(text,mode)=>{
+   const button=uiElement('button','bandAction',text);
+   button.onclick=()=>{
+     if(state.testActive)return showToast('Selesaikan ujian aktif dahulu.','amber');
+     state.lastSavedSessionId=s.id;startBlindTest(true,false,mode);
+   };
+   bandPanel.lastChild.append(button);
+ };
+ s.posteriorStats.forEach(({sd},i)=>{
+   const n=s.bandTrialCounts[i],d=s.review;
+   const clean=n-(d?.weakBands?.[i]||0);
+   const uncertain=d?.skippedBands?.[i]>0||d?.conflicts?.[i]>0;
+   const level=clean<2||sd>1.5?'Terhad':sd<=1&&clean>=3&&!uncertain?'Kukuh':'Sederhana';
+   add(BANDS[i].name+' · '+level+' →',i);
+ });
+ if(s.review?.decisive>=4)add('Uji butiran treble →','detail');
+ const out=uiElement('button','jump','Eksport EQ →');out.onclick=()=>showPane(3,true);
+ reviewBox.append(bandPanel,out);
 }
 const passLabel=uiElement('label','passLabel');
 
 passLabel.textContent='Dengar semua sampel, kemudian tukar bebas.';
-launch.prepend(uiElement('p','fineprint','Dalam A/B, sesetengah sampel sama. Pilih “Sama suka” jika tiada pilihan. Jika ragu, langkau.'));
+launch.prepend(uiElement('p','fineprint','ABC guna pink noise. A/B guna sumber pilihan anda. Jika kedua-duanya sama sedap, pilih “Sama suka”.'));
 options.lastElementChild.prepend(passLabel);
 loadSessions();
 loadNotches();

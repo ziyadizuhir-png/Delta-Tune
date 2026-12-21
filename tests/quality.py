@@ -18,6 +18,9 @@ with sync_playwright() as w:
  state.finalVote='target';recordControl(true);recordControl(false);
  const score=()=>calcConfidenceScore().quality,q=score();
  check(q>=75,'single control');
+ state.sensitivityV5=BANDS.map((_,band)=>({gain:3,correct:false,band}));
+ check(score()===q&&observationStrength(0,false)===1,'ABC isolated from preference');
+ check(bestPair(0).spread>=2.5,'weak probe spread');
  state.finalVote='stock';state.uncertainV5=6;check(score()===q,'preference/replays');
  state.controls=[false,false];check(score()<55,'double failure');
  state.controls=[null,true];check(score()>=75,'skip');

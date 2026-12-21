@@ -12,7 +12,7 @@ with sync_playwright() as w:
  p=b.new_page();errors=[];p.on('pageerror',lambda e:errors.append(str(e)))
  p.goto(Path('index.html').resolve().as_uri());E=p.evaluate
  p.set_input_files('#fileInput',intro);p.wait_for_function('state.bandClips&&!state.analyzing')
- run=E("""()=>{state.autoClip=false;$('iemNameInput').value='First';startBlindTest(false,true);const a=getDesiredFileClip();goToStep(1);$('iemNameInput').value='Second';navigate(2);const guard=state.step;$('iemNameInput').value='First';navigate(2);return [a,guard,state.step]}""")
+ run=E("""()=>{state.autoClip=false;$('iemNameInput').value='First';startBlindTest(false,true);state.phase="macro";prepareRound();const a=getDesiredFileClip();goToStep(1);$('iemNameInput').value='Second';navigate(2);const guard=state.step;$('iemNameInput').value='First';navigate(2);return [a,guard,state.step]}""")
  assert run[0]['start']>=6.8 and run[1:]==[1,2],run
  E("stopAudio();state.testActive=false;state.step=3;state.sessions=[{id:'a',name:'A',deltas:[6,0,0,0,0,0],confidence:{sd:.3,quality:95}},{id:'b',name:'B',deltas:[-6,0,0,0,0,0],confidence:{sd:3,quality:20}}];state.selectedSessionIds=['a','b'];state.combineMode='target';state.intensity=1;state.normalizePeak=false;state.exportTab='csv'")
  assert E("[getActiveCurveAt(20),PEQEngine.evalFiltersDb(20,getActiveEqFilters()),buildExportText().split('\\n')[1]]")==[0,0,'20.0,0.00']

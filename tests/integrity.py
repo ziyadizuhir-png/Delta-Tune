@@ -1,4 +1,4 @@
-"""Beta 9.3 integrasi UI sebenar dan fixture posterior. Jalankan dari akar repo."""
+"""Beta 10 integrasi UI sebenar dan fixture posterior. Jalankan dari akar repo."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -57,7 +57,7 @@ with sync_playwright() as w:
       check(nextCheck()?.bandIdx!==0,'no repeat of checked band');
       const session={review:{validation:'target',flags:[],hits:4},confidence:{quality:80}};
       check(initialCompareMode(session)==='flat','conservative preview');
-      session.review.hits=5;check(initialCompareMode(session)==='target','clear screening');
+      session.review.hits=0;session.review.valid=session.review.passed=2;check(initialCompareMode(session)==='flat','preview independent of screening');
       check(!validDistributions(BANDS.map(()=>Array(73).fill(1e308))),'overflow');
       check(!validDistributions(BANDS.map(()=>Array(73).fill(0))),'zero mass');
       check(Math.abs(expected.reduce((a,b)=>a+b)-1)<1e-10,'normalization');
@@ -76,7 +76,7 @@ with sync_playwright() as w:
       state.customBuffer.getChannelData(0).fill(.02);
       state.bandClipAlts=state.bandClips.map(c=>[c,{...c,start:10,end:24}]);
       state.activity9=Array.from({length:251},(_,i)=>Math.max(0,i-70));
-      state.qualityGrid=BANDS.map(()=>({5:Array(126).fill(.1)}));
+      state.qualityGrid=BANDS.map(()=>({4:Array(126).fill(.1)}));
       startBlindTest(false,true);state.phase='band';initPosteriors();
       state.currentTrial={phase:'band',bandIdx:3,vocalIndex:0,gA:2,gB:-2};
       const clip=getDesiredFileClip();
@@ -176,5 +176,54 @@ with sync_playwright() as w:
       pkMusic.click();await until(()=>!pkVote2.disabled);pkVote2.click();
       Math.random=original;
       check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===6000&&state.runPeak[0].q===4.17,'only accepted notch');
+    """)
+
+    run('frozen pink, timed ABC, music, undo and free switching',"""
+      const sr=audioCtx.sampleRate;
+      state.source='file';state.customBuffer=audioCtx.createBuffer(1,sr*24,sr);
+      state.customBuffer.getChannelData(0).fill(.02);state.autoClip=false;
+      startBlindTest(false,true);
+      const pink=srcNode.buffer;
+      check(pink===pinkBuf&&trialLevels.has(state.currentTrial)&&!playing9,'pink match');
+      const seen=new Set();
+      for(let i=0;i<120&&!canSubmitChoice();i++){
+        seen.add(state.activeSide);check(srcNode.buffer===pink,'same waveform');await wait(50);
+      }
+      check(canSubmitChoice()&&seen.size===3,'timed pass');
+      check(skip7.getBoundingClientRect().bottom<=innerHeight,'mobile voting');
+      for(let i=0;i<6;i++){ready();submitChoice('SKIP')}
+      check(state.phase==='macro'&&srcNode.buffer===state.customBuffer&&!state.used9.length,'music handoff');
+      const node=srcNode;ready();setActiveSide('B');check(srcNode===node,'free switch');
+      undoRound();check(isSensitivityTrial()&&srcNode.buffer===pink&&!playing9,'undo transition');
+      check(state.sensitivityV5.every(x=>x.source==='pink'&&!x.weak),'isolated evidence');
+      stopAudio();
+    """)
+
+    run('selective refinement and optional treble',"""
+      selectSource('pink');initPosteriors();state.posteriors=BANDS.map(()=>makePrior(0,1,.01));state.posteriorStats=state.posteriors.map(posteriorMeanSd);
+      const old={id:'sel',name:'Focus',deltas:zeros(),posteriorStats:state.posteriorStats,
+        review:{flags:[],decisive:8},confidence:{quality:80,sd:1},
+        peakHz:[{freq:6000,gain:-2,q:4}],posteriorDistributions:state.posteriors.map(p=>Array.from(p)),bandTrialCounts:BANDS.map(()=>3)};
+      state.sessions=[old];state.selectedSessionIds=['sel'];goToStep(3);
+      const orig=JSON.stringify(old.posteriorDistributions.slice(1));
+      document.querySelector('.bandAction').click();
+      check(state.focusBand===0&&state.runPeak[0].freq===6000,'start focus');
+      while(state.phase==='band'&&state.roundCount<5){
+        check(state.currentTrial.bandIdx===0,'band isolation');ready();submitChoice('A');
+      }
+      check(state.indivTrials>=2&&state.indivTrials<=4&&state.phase==='validate','budget');
+      ready();submitChoice(state.currentTrial.targetSide);
+      check(old.bandTrialCounts[0]>3&&old.bandTrialCounts.slice(1).every(x=>x===3),'counts');
+      check(state.sessions.length===2&&JSON.stringify(old.posteriorDistributions.slice(1))===orig,'backup and exact preservation');
+      check(old.deltas.slice(1).every(x=>x===0),'untouched gains');
+      const saved=JSON.stringify(old);startBlindTest(true,false,1);
+      for(let i=0;i<2;i++){ready();submitChoice('SKIP')}
+      ready();submitChoice('TIE');check(JSON.stringify(old)===saved,'abstain without overwrite');
+      startBlindTest(true,false,'detail');
+      check(state.phase==='detail'&&getBlindBudget()<=5,'optional detail');
+      while(state.phase==='detail'){ready();submitChoice('A')}
+      check(state.phase==='detailCheck','detail confirmation');
+      ready();submitChoice(state.currentTrial.targetSide);ready();submitChoice(state.currentTrial.targetSide);
+      check(old.fine.some(x=>x!==0)&&JSON.stringify(old.posteriorDistributions.slice(1))===orig,'detail saved');
     """)
     browser.close()

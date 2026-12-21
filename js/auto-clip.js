@@ -294,7 +294,7 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
   // Retain only scalar quality per 200 ms position, not the FFT frames.
   const qualityGrid=BANDS.map(()=>({}));
   const bandClipAlts=BANDS.map((_,b)=>{
-    const best=[], lengths=b===0?[4,6]:[3,b>=4?4:5];
+    const best=[], lengths=b===0?[4,6]:b===3?[4,5]:[3,4];
     for(const seconds of lengths){
       const ranked=[];
       const grid=qualityGrid[b][seconds]=new Float32Array(Math.ceil(dur*5)+1);
@@ -370,7 +370,7 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
 }
 
 const loopCache = new Map();
-const MAX_LOOP_CACHE = 8;
+const MAX_LOOP_CACHE = 5;
 function getLoopBuffer(clip) {
   const buf = state.customBuffer; if (!buf || !audioCtx) return null;
   const key = clip.start.toFixed(3) + '_' + clip.end.toFixed(3);
@@ -438,7 +438,7 @@ function currentSpecWeights() {
     if (state.autoClip && state.clipSpec) {
       if (state.step === 1 && state.previewBandIdx !== null) return state.clipSpec.band[state.previewBandIdx] || state.songSpecWeights;
       if (state.step === 2 && state.phase === 'macro' && state.currentTrial && state.currentTrial.macroIdx === 1) return state.clipSpec.band[1] || state.songSpecWeights;
-      if (state.step === 2 && (['band','catch','sensitivity','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) return state.clipSpec.band[state.currentTrial.bandIdx] || state.songSpecWeights;
+      if (state.step === 2 && (['band','catch','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) return state.clipSpec.band[state.currentTrial.bandIdx] || state.songSpecWeights;
       return state.clipSpec.chorus || state.songSpecWeights;
     }
     return state.songSpecWeights;
@@ -461,7 +461,7 @@ function auditionWindow(r){
  if(b===3){
    const index=r.vocalIndex??(state.bandAltIdx[3]||0);
    const clip=alts[index]||selected;
-   const w=clip.windows?.find(x=>x.seconds===5);
+   const w=clip.windows?.find(x=>x.seconds===seconds);
    return r.window7={start:clip.start,end:clip.end,quality:w?.quality??clip.suitability,score:clip.score};
  }
  const key=[state.trackSerial,b,seconds,selected.start,r.retry7||0].join('/');
@@ -505,7 +505,7 @@ function getDesiredFileClip(){
   const rank=x=>x.score-100*overlapSeconds(heardInterval({start:x.start,end:d},minimumListeningMs()/1000));
   const pick=state.pool9.reduce((a,b)=>rank(a)>rank(b)?a:b);start=pick.start;
  }
- const len=r.bandIdx===0||r.bandIdx<0?16:r.bandIdx>=4?12:14;
+ const len=r.bandIdx===0||r.bandIdx<0?22:18;
  if(start+minimumListeningMs()/1000+.06>d)start=Math.max(0,d-minimumListeningMs()/1000-.06);
  const activity=state.activity9;
  if(activity){
@@ -539,7 +539,7 @@ function baseClip() {
   if (state.step === 2 && state.phase === 'macro' && state.currentTrial && state.currentTrial.macroIdx === 1 && state.bandClips[1]) {
     const c = state.bandClips[1]; return { key:ck(c), start:c.start, end:c.end };
   }
-  if (state.step === 2 && (['band','catch','sensitivity','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) {
+  if (state.step === 2 && (['band','catch','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) {
     const r=state.currentTrial;
     const c=state.cross?state.bandClips[r.bandIdx]:auditionWindow(r); return { key:ck(c), start:c.start, end:c.end };
   }
@@ -603,7 +603,7 @@ function renderClipPreview() {
   requestAnimationFrame(drawClipTimeline);
 }
 function updateAutoClipUI() {
-  const show = state.source === 'file' && !!state.customBuffer, btn = $('autoClipBtn');
+  const show = !isSensitivityTrial() && state.source === 'file' && !!state.customBuffer, btn = $('autoClipBtn');
   btn.classList.toggle('hidden', !show); btn.classList.toggle('flex', show);
   btn.className = (show ? 'flex ' : 'hidden ') + 'px-4 py-2 rounded-full border text-xs font-medium transition items-center gap-2 ' + (state.autoClip ? 'bg-cyan-500/15 border-dt-cyan/40 text-dt-cyan' : 'bg-dt-card border-dt-border text-dt-muted');
   $('autoClipDot').className = 'w-2 h-2 rounded-full ' + (state.autoClip ? 'bg-dt-cyan' : 'bg-slate-600');
@@ -611,7 +611,7 @@ function updateAutoClipUI() {
   const badge = $('activeClipBadge');
   const swap=$('swapVocal');
   if(swap){
-    swap.hidden=!(show&&state.autoClip&&state.step===2&&state.currentTrial?.bandIdx===3&&['band','sensitivity'].includes(state.currentTrial.phase)&&state.bandClipAlts?.[3]?.length>1);
+    swap.hidden=!(show&&state.autoClip&&state.step===2&&state.currentTrial?.bandIdx===3&&state.currentTrial.phase==='band'&&state.bandClipAlts?.[3]?.length>1);
     if(!swap.hidden)swap.textContent='Tukar klip vokal · '+((state.currentTrial.vocalIndex??state.bandAltIdx[3]??0)+1)+'/'+state.bandClipAlts[3].length;
   }
   if (show && state.step === 2 && state.autoClip) {

@@ -23,7 +23,7 @@ with sync_playwright() as pw:
  }}
  const a=await analyzeSongClips(buf);
  Object.assign(state,a,{source:'file',customBuffer:buf,bandAltIdx:zeros(),autoClip:true});
- startBlindTest(false,true);state.screenOrder[0]=3;prepareRound();
+ startBlindTest(false,true);state.phase='band';state.focusBand=3;prepareRound();
  const first=getDesiredFileClip().start,preview=state.bandClips[3].start;
  const btn=$('swapVocal');if(btn&&!btn.hidden)btn.click();
  const second=getDesiredFileClip().start;
@@ -32,4 +32,4 @@ with sync_playwright() as pw:
  }""")
  print(result,errors)
  if len(sys.argv)==1:
-  assert not errors and result[0]==result[1] and result[1]>=23 and result[1]!=result[2] and result[3:]==['A','ABC',0]
+  assert not errors and result[0]==result[1] and result[1]>=23 and result[1]!=result[2] and result[3:]==['A','AB',0]

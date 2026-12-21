@@ -289,3 +289,9 @@ body>main{padding-top:12px}
 
 #storageAlert{background:#3d2b15;color:#ffe4af;text-align:center;padding:10px;font-size:14px}
 #storageAlert button{padding:8px;text-decoration:underline;font-weight:600}
+/* Guided listening */
+#step-2 #skip7,.bandAction{min-height:48px}
+.bandAction{display:block;width:100%;text-align:left;border-bottom:1px solid var(--edge);color:var(--mint)}
+#step-2 .votes #chooseTieBtn:enabled{background:#123536;color:var(--mint);border:1px solid #3c877f}
+#step-1 .sourceGroup>.fold{margin-bottom:8px}
+#pkT{width:100%;font-weight:650}

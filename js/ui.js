@@ -598,7 +598,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>QUICK PRECISION · B9.3</small><h1>Uji pilihan bunyi</h1><p>Sweep 20 s · Hingga 43 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE · BETA 10</small><h1>Uji pilihan bunyi</h1><p>Sekitar 4–5 min · Maks. 30 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -632,6 +632,7 @@ const uploadLabel=document.querySelector('label[for=fileInput]');
 uploadLabel.tabIndex=0;uploadLabel.setAttribute('role','button');
 uploadLabel.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();$('fileInput').click()}};
 function refreshSetup(){
+ sourceOptions.firstChild.textContent='Sumber · '+({file:'Lagu sendiri',pink:'Pink noise',beat:'Rentak',synth:'Kord'})[state.source];
  const file=state.source==='file',busy=file&&state.analyzing,missing=file&&!state.customBuffer;
  $('startTestBtn').disabled=!!(busy||missing);
  $('startTestBtn').firstElementChild.textContent=busy?'Menganalisis lagu…':missing?'Pilih fail lagu dahulu':state.testActive?'Ujian baharu':'Mula saringan · 20 saat';
@@ -644,7 +645,9 @@ $('headerSessionsBtn').setAttribute('aria-label','Buka sesi tersimpan');
 const resume9=uiElement('button','jump','Sambung ujian');resume9.id='resume9';resume9.style.cssText='width:100%;min-height:48px;color:var(--mint)';resume9.onclick=()=>navigate(2);launch.append(resume9);
 const instructions=fold('Cara ujian & panduan bunyi',mode,gloss,how);
 mode.firstElementChild.remove();mode.querySelector('button').firstElementChild.textContent='Quick Precision';
-setup.className='setupCard';setup.replaceChildren(src,vol,nameBox,frFold);
+setup.className='setupCard';const sourceOptions=fold('Sumber audio lain',src.children[1]);
+src.firstElementChild.remove();src.prepend(sourceOptions);
+setup.replaceChildren(nameBox,src,vol,frFold);
 uiHome.replaceChildren(hero,setup,launch,instructions);
 const hintToggle=$('showHintToggle').parentNode;
 status.className='roundTop';status.firstElementChild.className='roundLine';
@@ -662,7 +665,7 @@ probeText.setAttribute('aria-hidden','true');
 $('unsureV5').textContent='↻ Ulang semua';
 decisions.className='response';
 const vote=decisions.lastElementChild;vote.className='votes';
-const skip7=uiElement('button','', 'Tak pasti · Langkau');
+const skip7=uiElement('button','', 'Tak dapat bezakan · Langkau');
 skip7.id='skip7';skip7.type='button';skip7.disabled=true;
 skip7.onclick=()=>submitChoice('SKIP');
 const toolsRow=uiElement('div','listenTools');toolsRow.append($('unsureV5'),options);decisions.append(skip7);

@@ -1,4 +1,4 @@
-# DeltaTune v5.0 Beta 9.3
+# DeltaTune v5.0 Beta 10
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
 
@@ -7,7 +7,7 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 1. Matikan EQ lain dan tetapkan volum rendah yang selesa. Kekalkan pemasangan IEM, eartip, ANC dan volum sepanjang ujian.
 2. Pilih lagu. Masukkan nama IEM dan import respons frekuensi (FR) jika ingin membina target peribadi. Asingkan ukuran 711 daripada 5128.
 3. Mulakan saringan. Tanda puncak dengan T atau gunakan S, T dan E untuk anggaran lebar. Jangan naikkan volum apabila nada hilang. Hentikan jika tidak selesa.
-4. Dalam A/B/C, cari satu sampel berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak pasti · Langkau** jika ragu.
+4. Dalam enam pusingan A/B/C dengan pink noise, cari satu sampel berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak dapat bezakan · Langkau** jika ragu.
 5. Semak keputusan. Gunakan **Dengar Target** untuk menguji EQ. Semak preamp sebelum mengeksport.
 
 Jika aplikasi dijeda semasa saringan, tekan main semula. Tanda dan pelarasan kekal selagi halaman masih terbuka. Dua notch diuji satu demi satu menggunakan muzik. Semasa memperhalusi sesi, pilih untuk kekalkan, ganti atau buang notch lama. Jika notch berubah, enjin menganggar semula daripada delta terdahulu tanpa membawa kiraan pemerhatian lama.
@@ -22,7 +22,11 @@ Dua kawalan EQ sama diselitkan dalam ujian biasa. Ujian yang tamat awal mungkin 
 
 **Target peribadi (APRE)** menggabungkan lengkung FR dan pelarasan sesi. **Ketidakpastian anggaran (SD)** menerangkan sebaran model. **Ralat padanan (RMSE)** menunjukkan perbezaan antara lengkung sasaran dan padanan penapis. Ujian ini bukan pemeriksaan klinikal.
 
-Pratonton EQ dipilih secara automatik hanya jika EQ menang semakan akhir, sesi tiada amaran, skor sekurang-kurangnya 75 dan sekurang-kurangnya lima jawapan saringan 3 dB betul. Syarat lima jawapan ini hanya untuk pratonton. Ia tidak mengubah skor atau EQ. Jika bunyi asal dipilih secara lalai, tekan **Dengar Target** untuk membandingkan.
+Saringan ABC menggunakan petikan pink noise yang sama. Jawapan hanya membantu memilih jarak dB untuk perbandingan. Ia tidak memberi markah kepada pilihan muzik. Ujian biasa mempunyai sehingga 30 pusingan termasuk enam ABC, tiga imbangan umum, 12–16 perbandingan jalur, dua kawalan, sehingga dua ulangan dan satu semakan akhir.
+
+Buka **Bukti setiap jalur** untuk menyambung sesi dengan 2–4 perbandingan terpilih atau menguji butiran treble jika tersedia. Kedua-duanya menggunakan notch asal, diikuti semakan akhir. Profil lama dikekalkan jika bukti tidak cukup atau EQ tidak menang semakan akhir. Versi terdahulu disalin sebelum profil diganti. Untuk menukar notch, gunakan ujian lanjutan penuh.
+
+Pratonton bermula dengan bunyi asal. Tekan **Dengar Target** untuk membandingkan.
 
 Jika storan peranti gagal, gunakan **Cuba lagi** atau **Eksport backup** sebelum menutup aplikasi.
 

@@ -28,7 +28,21 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
   const catchPassed = fromTestRun && typeof state.catchPassed === 'boolean' ? state.catchPassed : null;
   const existing = (isAuto && state.refining) ? state.sessions.find(s => s.id === state.lastSavedSessionId) : null;
   if (existing) {
-    state.sessions.push({...existing,id:existing.id+'_before_'+Date.now(),name:existing.name+' (sebelum diperhalusi)'});
+    if(state.focusBand!=null||state.detailOnly){
+      // Never publish an incomplete follow-up or overwrite a valid result with it.
+      if(!confidence||confidence.quality<55||state.finalVote!=='target'||(state.focusBand!=null&&(review.evidenceCount<2||review.indeterminate))||
+        (state.detailOnly&&!state.detailAccepted)){
+        state.deltas=[...existing.deltas];state.fine=[...fineOf(existing)];
+        selectSaved(existing);state.hasUnsavedTestRun=false;
+        showToast('Bukti tambahan belum cukup. Profil asal dikekalkan.','amber');return;
+      }
+      review.decisive+=Number(existing.review?.decisive)||0;
+      for(const k of ['weakBands','skippedBands','conflicts']){
+        review[k]=review[k].map((n,i)=>n+(Number(existing.review?.[k]?.[i])||0));
+      }
+    }
+    const previous={...existing,id:existing.id+'_before_'+Date.now(),name:existing.name+' (sebelum diperhalusi)'};
+    state.sessions.push(previous);
     if(review){
       review.previous=existing.review?.flags?.length||0;
       if(review.previous)review.flags.push('Sesi asal pernah ditanda. Sahkan dengan ujian baharu');
@@ -41,10 +55,16 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     // Refinement keeps the original measurement and rig paired.
     existing.posteriorStats = (state.posteriorStats || []).map(x => ({mean:x.mean, sd:x.sd}));
     existing.posteriorDistributions = (state.posteriors || []).map(p => Array.from(p));
+    if(state.focusBand!=null||state.detailOnly){
+      for(let i=0;i<NB;i++)if(i!==state.focusBand){
+        existing.posteriorDistributions[i]=previous.posteriorDistributions[i];
+        if(previous.posteriorStats)existing.posteriorStats[i]=previous.posteriorStats[i];
+      }
+    }
     existing.bandTrialCounts = counts;
     existing.sensitivityV5=[...(state.sensitivityV5||[])];
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
-    existing.testEngine = 'quick-precision-v6'; existing.apreVersion = 1;
+    existing.testEngine = 'guided-v10'; existing.apreVersion = 1;
     selectSaved(existing);
     state.hasUnsavedTestRun = false;
     persistSessions(); return;
@@ -66,7 +86,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
-    testEngine: fromTestRun ? 'quick-precision-v6' : 'manual-profile',
+    testEngine: fromTestRun ? 'guided-v10' : 'manual-profile',
     apreVersion: 1,
   };
   state.sessions.unshift(session);

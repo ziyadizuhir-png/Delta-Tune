@@ -99,7 +99,7 @@ function getApreSessionWeight(s, freq) {
   }
   if (!Number.isFinite(sd)) sd = 1.25;
   const quality = s.confidence && Number.isFinite(s.confidence.quality) ? Math.max(s.testEngine==='quick-precision-v6' ? .1:.5, Math.min(1, s.confidence.quality / 100)) : .75;
-  const catchFactor = ['review-v8','evidence-92','evidence-93'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
+  const catchFactor = ['review-v8','evidence-92','evidence-93','evidence-10'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
   const weight=i=>1/(1+.6*Math.min(3,s.review?.weakBands?.[i]||0));
   let j=0;while(j<NB-2&&bands[j+1].freq<freq)j++;
   const blend=Math.max(0,Math.min(1,Math.log(freq/bands[j].freq)/Math.log(bands[j+1].freq/bands[j].freq)));

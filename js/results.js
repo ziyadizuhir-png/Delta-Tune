@@ -1,10 +1,10 @@
 function updateRoundUI() {
   const budget = getBlindBudget(), curr = Math.min(state.roundCount + 1, budget);
   $('roundCounterText').textContent = state.phase==='validate'?'Semakan akhir':`Pusingan ${curr} / maks. ${budget}`;
-  const summary = getPosteriorSummary(), priorSigma = state.refining ? 1.5 : 3.0;
-  const sdPart = state.posteriors.length ? Math.max(0, Math.min(1, (priorSigma - summary.avg) / priorSigma)) : 0;
+  if(isSensitivityTrial())$('roundCounterText').textContent='Pink noise · '+curr+' / '+NB;
+  else if(state.phase!=='validate')$('roundCounterText').textContent='Dengar · '+(state.refining?curr:Math.max(1,curr-NB))+' / maks. '+(state.refining?budget:budget-NB);
   const budgetPart = Math.max(0, Math.min(1, state.roundCount / budget));
-  const pct = state.phase==='validate'?99:Math.min(98, Math.round(70 * budgetPart + 30 * sdPart));
+  const pct = state.phase==='validate'?99:Math.min(98, Math.round(100 * budgetPart));
   $('testProgressBar').style.width = pct + '%'; $('progressWrap').setAttribute('aria-valuenow', pct);
   $('undoRoundBtn').disabled = state.history.length === 0;
   const r = state.currentTrial, badge = $('bandHintBadge');
@@ -19,14 +19,14 @@ function updateRoundUI() {
   const probe=isSensitivityTrial(), show=!final && !!r && $('showHintToggle').checked;
   $('auditionCardC').hidden=!probe;$('auditionCardC').style.display=probe?'block':'none';
   vote.classList.toggle('probing',probe);
-  const macro=r?.phase==='macro', band=BANDS[r?.bandIdx], noise=state.source==='pink';
+  const macro=r?.phase==='macro', band=BANDS[r?.bandIdx], noise=probe||state.source==='pink';
   const cue=$('listenCue');
   badge.classList.toggle('hidden',!show);
   badge.textContent=show?(probe?'Saringan':'Sedang diuji')+' · '+(macro?macroFocus[r.macroIdx]:band.name):'';
   if(show&&r.phase==='detail')badge.textContent='Sedang diuji · '+DETAIL[r.index].name;
   $('listenTitle').textContent=probe?'Mana satu bunyinya berbeza?':'Mana yang lebih sedap didengar?';
   $('listenTask').hidden=show;
-  $('listenTask').textContent=state.cross?'Pilih bunyi yang anda suka pada IEM sasaran.':final?'Semakan akhir · Bandingkan keseluruhan bunyi A dan B.':probe?'Dengar A, B dan C. Cari satu yang berlainan.':'Dengar A dan B. Pilih yang lebih selesa.';
+  $('listenTask').textContent=state.cross?'Pilih bunyi yang anda suka pada IEM sasaran.':final?'Semakan akhir · Bandingkan keseluruhan bunyi A dan B.':probe?'Pink noise · Dua sama, satu berbeza.':'Dengar A dan B. Kemudian tukar bebas.';
   cue.hidden=!show;
   cue.textContent='';
   if(show){

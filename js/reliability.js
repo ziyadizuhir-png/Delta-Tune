@@ -32,12 +32,11 @@ function reviewSession(){
  if(a+b>=6 && Math.max(a,b)/(a+b)>=.9)flags.push('Pilihan berat sebelah A atau B');
  if(!state.refining && valid.length<2)flags.push('Semakan ulangan terhad');
  if(valid.length>passed)flags.push('Pilihan berubah semasa ulangan');
- if(probes.length>=5 && hits*2<=probes.length)flags.push('Saringan kurang jelas');
  if(weak)flags.push('Bukti terhad pada sesetengah jalur');
  if(state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey()))flags.push('Keadaan ujian berubah');
  if(state.finalVote==='stock')flags.push('Bunyi asal lebih disukai');
  if(state.finalVote==='tie')flags.push('Tiada kelebihan jelas berbanding bunyi asal');
- return {controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
+ return {decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
 }
 function calcConfidenceScore(counts=state.bandTrialCounts){
  if(!state.posteriorStats?.length)return null;
@@ -45,23 +44,20 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
  const coverage=counts.filter(n=>n>=2).length/NB;
  const estimate=100*(.65*Math.max(0,1-avg/3)+.35*coverage);
  // Heuristic evidence score, independent of the final preference and UI wording.
- let reliability=state.refining?1:1-.22*(d.valid-d.passed)-.11*Math.max(0,2-d.valid);
+ // Reversing a preference outright is stronger evidence than choosing a tie.
+ const contradictions=state.checks.filter(c=>c.valid&&c.contradiction).length;
+ let reliability=state.refining?1:1-.22*(d.valid-d.passed)-.12*contradictions-.11*Math.max(0,2-d.valid);
  reliability*=d.failures===2 ? .45 : d.failures===1 ? .94 : 1;
  if(d.controls.includes(null))reliability*=.96;
- if(d.probes>=5&&d.hits<=2)reliability*=.75;
  if(d.biased)reliability *= (d.passed===2 && !d.failures) ? .90 : .35;
  let quality=Math.round(estimate*reliability);
- const weakScreen=d.probes>=5&&d.hits<=2;
  const repeatIssue=d.valid<2||d.passed<d.valid;
- if(!state.refining&&[weakScreen,repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
- if(!d.validation||d.indeterminate||(!state.refining&&coverage<.66)||d.evidenceCount<3)quality=Math.min(49,quality);
+ if(!state.refining&&[repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
+ const focused=state.focusBand!=null;
+ if(!d.validation||(!state.detailOnly&&(d.indeterminate||d.evidenceCount<(focused?2:3)))||(!state.refining&&coverage<.66))quality=Math.min(49,quality);
  if(!state.refining&&d.valid===2&&!d.passed)quality=Math.min(50,quality);
- return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-93'};
+ return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-10'};
 }
 
-// Preview only. This never changes the fitted EQ or its score.
-function initialCompareMode(session){
-  const review=session?.review;
-  return review?.validation==='target' && !needsReview(session) &&
-    review.hits>=5 ? 'target' : 'flat';
-}
+// Always let the listener opt into preview after hearing the original.
+function initialCompareMode(){return 'flat'}
