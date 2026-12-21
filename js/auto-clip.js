@@ -291,10 +291,13 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
     const shift=Math.abs((Lc[3][i]-Lc[4][i])-(Lc[3][j]-Lc[4][j]));
     return IND[3][i]*Math.min(1,shift/6);
   }),false);
+  // Retain only scalar quality per 200 ms position, not the FFT frames.
+  const qualityGrid=BANDS.map(()=>({}));
   const bandClipAlts=BANDS.map((_,b)=>{
     const best=[], lengths=b===0?[4,6]:[3,b>=4?4:5];
     for(const seconds of lengths){
       const ranked=[];
+      const grid=qualityGrid[b][seconds]=new Float32Array(Math.ceil(dur*5)+1);
       for(let t=0;t+seconds+.06<=dur;t+=.2){
         const lo=fOf(t+.06),hi=fOf(t+.06+seconds),n=hi-lo;if(n<1)continue;
         const power=(pP[b][hi]-pP[b][lo])/n;
@@ -305,6 +308,7 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
         const mask=clamp((30+10*Math.log10((power+1e-20)/(other+1e-20)))/25);
         const continuity=1-(pQuiet[hi]-pQuiet[lo])/n;
         const quality=coverage*clamp((level+75)/35)*(.25+.75*mask)*continuity;
+        grid[Math.round(t*5)]=quality;
         let voice=1;
         if(b===3){
           const mid=clamp((pMR[3][hi]-pMR[3][lo])/n);
@@ -362,7 +366,7 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
   const envelope = new Float32Array(140);
   for (let i = 0; i < 140; i++) { const a = Math.floor(i * F / 140), b = Math.max(a + 1, Math.floor((i + 1) * F / 140)); let m = -40; for (let f = a; f < b; f++) m = Math.max(m, sm[f]); envelope[i] = Math.max(.05, Math.min(1, (m + 36) / 36)); }
   onProgress(1);
-  return {pool9:pool.map(c=>({start:c.start,end:c.end,score:c.mA-.5*c.sdA})),hold:{start:hold.start,end:hold.end},bandClips:bandClipAlts.map(a => a[0]), bandClipAlts, chorusClip:{ start:chorus.start, end:chorus.end, score:Math.max(0, Math.min(1, chScore)) }, songSpecWeights:specOf(fU0, fU1), clipSpec:{ band:bandClipAlts.map(a => a[0].spec), chorus:specOf(chorus.fa, chorus.fb) }, tempo:bt ? { bpm:bt.bpm, bars, conf:bt.conf, beatsPerBar:bt.beatsPerBar || 4 } : null, envelope, sectionBounds:bounds };
+  return {qualityGrid,pool9:pool.map(c=>({start:c.start,end:c.end,score:c.mA-.5*c.sdA})),hold:{start:hold.start,end:hold.end},bandClips:bandClipAlts.map(a => a[0]), bandClipAlts, chorusClip:{ start:chorus.start, end:chorus.end, score:Math.max(0, Math.min(1, chScore)) }, songSpecWeights:specOf(fU0, fU1), clipSpec:{ band:bandClipAlts.map(a => a[0].spec), chorus:specOf(chorus.fa, chorus.fb) }, tempo:bt ? { bpm:bt.bpm, bars, conf:bt.conf, beatsPerBar:bt.beatsPerBar || 4 } : null, envelope, sectionBounds:bounds };
 }
 
 const loopCache = new Map();
@@ -484,6 +488,13 @@ function auditionWindow(r){
  const alternate=candidates.find(x=>Math.abs(x.start-candidates[0].start)>=seconds);
  return r.window7=(r.retry7&&alternate)||candidates[0];
 }
+function heardInterval(clip,seconds){
+ const start=clip.start+(state.autoClip ? .06:0);
+ return {start,end:Math.min(clip.end,start+seconds)};
+}
+function overlapSeconds(x){
+ return Math.max(0,...(state.used9||[]).map(y=>Math.max(0,Math.min(x.end,y.end)-Math.max(x.start,y.start))));
+}
 function getDesiredFileClip(){
  const c=baseClip();if(!c||state.step!==2||!state.currentTrial)return c;
  const r=state.currentTrial,buf=state.customBuffer,d=buf.duration;
@@ -491,8 +502,7 @@ function getDesiredFileClip(){
  if(r.clip9?.cache===key)return r.clip9;
  let start=c.start;
  if(r.phase==='validate'&&state.autoClip&&state.pool9?.length){
-  const overlap=x=>Math.max(0,...(state.used9||[]).map(y=>Math.max(0,Math.min(x.start+6,y.end)-Math.max(x.start,y.start))));
-  const rank=x=>x.score-100*overlap(x);
+  const rank=x=>x.score-100*overlapSeconds(heardInterval({start:x.start,end:d},minimumListeningMs()/1000));
   const pick=state.pool9.reduce((a,b)=>rank(a)>rank(b)?a:b);start=pick.start;
  }
  const len=r.bandIdx===0||r.bandIdx<0?16:r.bandIdx>=4?12:14;
@@ -513,7 +523,11 @@ function getDesiredFileClip(){
  if(r.bandIdx!==3&&state.autoClip&&d>=12&&start>d-12&&(!activity||activity[Math.floor((d-12)*10)+40]-activity[Math.floor((d-12)*10)]>=34))start=d-12;
  const end=state.autoClip?Math.min(d,start+len):d;
  const clip={start,end,key:ck({start,end}),cache:key};
- if(r.phase==='validate')r.overlap9=(state.used9||[]).some(y=>start<y.end&&end>y.start);
+ if(state.autoClip&&r.bandIdx>=0){
+   const grid=state.qualityGrid?.[r.bandIdx]?.[minimumListeningMs()/1000];
+   clip.quality=grid?.[Math.round(start*5)] ?? (Math.abs(start-c.start)<.05?r.window7?.quality:0);
+ }
+ if(r.phase==='validate')r.overlap9=overlapSeconds(heardInterval(clip,minimumListeningMs()/1000))>0;
  return r.clip9=clip;
 }
 function baseClip() {
@@ -602,7 +616,7 @@ function updateAutoClipUI() {
   }
   if (show && state.step === 2 && state.autoClip) {
     const clip = getDesiredFileClip();
-    const limited=state.currentTrial?.bandIdx>=0 && weakBand(state.currentTrial.bandIdx);
+    const limited=state.currentTrial?.bandIdx>=0 && weakBand(state.currentTrial.bandIdx,state.currentTrial);
     badge.textContent = `Auto-Clip · ${fmtTime(clip.start)}–${fmtTime(clip.end)}${limited?' · klip kurang sesuai':''}`;
     badge.classList.remove('hidden');
   } else badge.classList.add('hidden');

@@ -286,3 +286,6 @@ body>main{padding-top:12px}
 @media(min-width:768px){#step-2 .response{padding:14px;border-radius:18px;border:1px solid var(--edge)}#step-1,#step-2{max-width:660px}#step-1 .setupCard{display:grid;grid-template-columns:1.1fr 1fr;column-gap:24px}.setupCard .sourceGroup{grid-row:1/4;border-bottom:0}.setupCard>.fold{grid-column:2}.setupCard .volumeGroup{align-self:start}#step-1 .sources{grid-template-columns:repeat(2,1fr)}#step-1 #fileInput+div{grid-template-columns:1fr}#step-1 #fileInput+div>div{text-align:center}}
 @media(max-height:560px){#step-2{padding-bottom:12px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+#storageAlert{background:#3d2b15;color:#ffe4af;text-align:center;padding:10px;font-size:14px}
+#storageAlert button{padding:8px;text-decoration:underline;font-weight:600}

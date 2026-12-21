@@ -95,7 +95,7 @@ function startMeters() {
       if(state.source==='file'&&state.currentTrial?.clip9&&playing9){
        const clip=state.currentTrial.clip9,len=clip.end-clip.start;
        const elapsed=Math.floor((audioCtx.currentTime-playing9.time)%len);
-       const label='Auto-Clip · '+fmtTime(clip.start)+' · '+fmtTime(elapsed)+' / '+fmtTime(len)+(state.currentTrial.overlap9?' · petikan dikongsi':state.currentTrial.window7?.quality<.25?' · bukti terhad':'');
+       const label='Auto-Clip · '+fmtTime(clip.start)+' · '+fmtTime(elapsed)+' / '+fmtTime(len)+(state.currentTrial.overlap9?' · petikan dikongsi':weakBand(state.currentTrial.bandIdx,state.currentTrial)?' · bukti terhad':'');
        if($('activeClipBadge').textContent!==label)$('activeClipBadge').textContent=label;
       }
     }
@@ -195,7 +195,7 @@ async function handleAudioFile(file) {
   const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(file.name);
   if (!isAudio) { showToast('Sila pilih fail audio.', 'amber'); return; }
   const token = ++analysisToken;state.analyzing=true;refreshSetup();
-  if(state.isPlaying)stopAudio();state.customBuffer=null;state.bandClips=null;
+  if(state.isPlaying)stopAudio();state.customBuffer=null;state.bandClips=null;state.qualityGrid=null;
   renderClipPreview();
   $('fileNameDisplay').textContent = file.name;
   $('fileClipSummary').textContent = 'Membaca fail audio...';
@@ -225,7 +225,7 @@ async function handleAudioFile(file) {
       () => token !== analysisToken);
     if (token !== analysisToken || !analysis) return;
     state.bandClipAlts = analysis.bandClipAlts; state.bandAltIdx = zeros();
-    state.bandClips = analysis.bandClips; state.chorusClip = analysis.chorusClip;state.hold8=analysis.hold;state.pool9=analysis.pool9||[];
+    state.bandClips = analysis.bandClips; state.chorusClip = analysis.chorusClip;state.hold8=analysis.hold;state.pool9=analysis.pool9||[];state.qualityGrid=analysis.qualityGrid;
     state.songSpecWeights = analysis.songSpecWeights; state.clipSpec = analysis.clipSpec;
     state.tempoInfo = analysis.tempo; state.songEnvelope = analysis.envelope; state.sectionBounds = analysis.sectionBounds;
     const t = analysis.tempo;
@@ -236,7 +236,7 @@ async function handleAudioFile(file) {
     if (state.isPlaying && state.source === 'file') startAudio();
   } catch (e) {
     if (token !== analysisToken) return;
-    if(token!==analysisToken)return;state.customBuffer=null;
+    state.customBuffer=null;
     $('fileClipSummary').textContent=e.message==='short'?'Pilih lagu dengan sekurang-kurangnya 6 saat audio aktif.':'Gagal membaca fail audio.';
     showToast($('fileClipSummary').textContent,'amber');
   }finally{if(token===analysisToken)state.analyzing=false;refreshSetup()}
@@ -357,19 +357,7 @@ $('refineMoreBtn').addEventListener('click', () => {
   if(state.testActive)return showToast('Selesaikan ujian aktif dahulu.','amber');
   const sel = getSelectedSessions();
   if(sel.length!==1){showToast('Pilih satu sesi IEM untuk diperhalusi.','amber');return}
-  if (sel.length === 1) {
-    const s = sel[0];
-    state.deltas = Array.isArray(s.deltas) && s.deltas.length === NB
-      ? [...s.deltas]
-      : BANDS.map(b => s.deltaCurve ? PEQEngine.evalGridAt(s.deltaCurve, b.freq) : 0);
-    state.lastSavedSessionId = s.id;
-  } else if (sel.length > 1) {
-    state.deltas = getPersonalDeltaGains(1);
-    state.lastSavedSessionId = null;
-    showToast('Memperhalusi purata Delta — hasil akan disimpan sebagai sesi baharu.', 'indigo');
-  } else {
-    state.lastSavedSessionId = null;
-  }
+  state.lastSavedSessionId=sel[0].id;
   startBlindTest(true);
 });
 $('restartAllBtn').addEventListener('click', () => goToStep(1));
@@ -400,6 +388,7 @@ $('replaceFrInput').addEventListener('change', async e => {
     showToast(PEQEngine.isLikelyEqPreset(text) ? 'Fail ini kelihatan seperti preset EQ (GraphicEQ/Filter). Import data pengukuran FR IEM dalam format frequency, dB — bukan preset EQ.' : 'Format FR tidak sah. Sila gunakan data pengukuran frequency, dB.', 'amber');
     return;
   }
+  if(state.testActive&&state.refining&&state.lastSavedSessionId===state.replaceFrTargetId)return showToast('Selesaikan ujian sesi ini dahulu.','amber');
   const s = state.sessions.find(x => x.id === state.replaceFrTargetId);
   if (s) { s.frCurve = pts; s.frName = file.name; s.measurementRig='unknown'; invalidatePeqCache(); persistSessions(); renderResults(); showToast(`FR dikemas kini. Sahkan rig untuk "${s.name}"`); }
 });
@@ -470,6 +459,9 @@ $('downloadExportBtn').addEventListener('click', () => {
   downloadBlob(buildExportText(), name, type); showToast(`Dimuat turun: ${name}`);
 });
 
+// Keep the warning across navigation until storage accepts the complete list.
+$('retryStorage').onclick=()=>persistSessions();
+$('backupStorage').onclick=()=>$('exportJsonBtn').click();
 // Session backup
 $('exportJsonBtn').addEventListener('click', () => {
   downloadBlob(JSON.stringify(state.sessions, null, 2), 'DeltaTune_Sessions_Backup.json', 'application/json');
@@ -491,7 +483,7 @@ $('importJsonInput').addEventListener('change', async e => {
     if (!fresh.length) { showToast('Tiada sesi baharu untuk diimport.', 'amber'); return; }
     state.sessions = [...fresh, ...state.sessions];
     state.selectedSessionIds.push(...fresh.filter(s=>!isDraft(s)).map(s => s.id));
-    persistSessions(); renderResults(); showToast(`${fresh.length} sesi berjaya diimport!`);
+    if(persistSessions())showToast(`${fresh.length} sesi berjaya diimport!`);renderResults();
   } catch (err) { showToast('Gagal membaca fail JSON backup.', 'amber'); }
 });
 
@@ -606,7 +598,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>QUICK PRECISION · B9.2</small><h1>Uji pilihan bunyi</h1><p>Sweep 20 s · Hingga 43 pusingan</p></div>';
+hero.innerHTML='<div><small>QUICK PRECISION · B9.3</small><h1>Uji pilihan bunyi</h1><p>Sweep 20 s · Hingga 43 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');

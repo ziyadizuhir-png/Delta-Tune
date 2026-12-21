@@ -6,7 +6,7 @@ function finishTest() {
   state.combineMode='target';
   document.querySelectorAll('.combine-mode-btn').forEach(b=>b.classList.toggle('on',b.dataset.combine==='target'));
   stopAudio();
-  saveCurrentSession(true); state.targetIemId=state.lastSavedSessionId; state.compareMode = state.pendingDraft||needsReview(getSelectedSessions()[0])||state.finalVote!=='target'?'flat':'target'; goToStep(3);
+  saveCurrentSession(true); state.targetIemId=state.lastSavedSessionId; state.compareMode=initialCompareMode(getSelectedSessions()[0]); goToStep(3);
 }
 
 function selectSaved(session){
@@ -17,12 +17,13 @@ function selectSaved(session){
 function saveCurrentSession(isAuto = false, nameOverride = null) {
   if(!isAuto&&state.step===3&&!getSelectedSessions().length)return showToast("Pilih sesi dahulu.","amber");
   const typed = (nameOverride ?? $('iemNameInput').value ?? '').trim();
-  const fromTestRun = !!(isAuto || state.hasUnsavedTestRun);
+  const fromTestRun = !!isAuto;
   const deltasToSave = fromTestRun ? [...state.deltas] : getPersonalDeltaGains(state.intensity);
-  const frToSave=fromTestRun && !state.refining && state.runFr ? [...state.runFr] : null;
+  const frToSave=fromTestRun && state.runFr ? [...state.runFr] : null;
   const fine=fromTestRun?[...fineOf(state)]:combinedFine(state.intensity);
   const deltaCurve=LOG_FREQS.map(f=>Math.round((PEQEngine.evalBandsDb(f,deltasToSave)+fineAt(f,fine))*100)/100);
-  const confidence = fromTestRun ? calcConfidenceScore() : null;
+  const counts=state.bandTrialCounts.map((n,i)=>n+(state.refining?state.inheritedCounts[i]:0));
+  const confidence = fromTestRun ? calcConfidenceScore(counts) : null;
   const review=fromTestRun&&state.checks?reviewSession():null;
   const catchPassed = fromTestRun && typeof state.catchPassed === 'boolean' ? state.catchPassed : null;
   const existing = (isAuto && state.refining) ? state.sessions.find(s => s.id === state.lastSavedSessionId) : null;
@@ -40,7 +41,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     // Refinement keeps the original measurement and rig paired.
     existing.posteriorStats = (state.posteriorStats || []).map(x => ({mean:x.mean, sd:x.sd}));
     existing.posteriorDistributions = (state.posteriors || []).map(p => Array.from(p));
-    existing.bandTrialCounts = (state.bandTrialCounts||zeros()).map((n,i)=>n+(existing.bandTrialCounts?.[i]||0));
+    existing.bandTrialCounts = counts;
     existing.sensitivityV5=[...(state.sensitivityV5||[])];
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
     existing.testEngine = 'quick-precision-v6'; existing.apreVersion = 1;
@@ -62,7 +63,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     catchPassed,
     posteriorStats: fromTestRun ? (state.posteriorStats || []).map(x => ({mean:x.mean, sd:x.sd})) : null,
     posteriorDistributions: fromTestRun ? (state.posteriors || []).map(p => Array.from(p)) : null,
-    bandTrialCounts: fromTestRun ? [...(state.bandTrialCounts || zeros())] : null,
+    bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
     testEngine: fromTestRun ? 'quick-precision-v6' : 'manual-profile',
@@ -77,6 +78,6 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     if ($('intensitySlider')) $('intensitySlider').value = 100;
     if ($('intensityVal')) $('intensityVal').textContent = '100%';
   }
-  persistSessions();
-  if (!isAuto) { showToast(`Sesi "${label}" disimpan!`); if (state.step === 3) renderResults(); }
+  const saved=persistSessions();
+  if (!isAuto && saved) { showToast(`Sesi "${label}" disimpan!`); if (state.step === 3) renderResults(); }
 }

@@ -14,7 +14,7 @@ function renderReview(){
  }else reviewBox.append(uiElement('p','',reports.length+' sesi disemak'));
  if(flags.length)reviewBox.append(uiElement('p','',flags.join('. ')+'.'));
  const info=fold('Butiran semakan',uiElement('p','','Semakan akhir membandingkan profil pilihan dengan bunyi asal. Ia tidak mengesahkan target gabungan atau EQ untuk IEM lain.'));
- for(const d of reports)info.lastChild.append(uiElement('p','',d.n+' pilihan · '+d.weak+' klip lemah · '+d.replayed+' ulang dengar · '+d.hits+'/'+d.probes+' saringan 3 dB betul'));
+ for(const d of reports)info.lastChild.append(uiElement('p','',d.n+' pilihan'+(d.evidenceCount<d.n?' ('+d.evidenceCount+' sah)':'')+' · '+d.weak+' bukti terhad · '+d.replayed+' ulang dengar · '+d.hits+'/'+d.probes+' saringan 3 dB betul'));
  for(const session of chosen){
    const d=session.review;if(!d)continue;
    const c=session.confidence;

@@ -1,4 +1,4 @@
-# DeltaTune v5.0 Beta 9.2
+# DeltaTune v5.0 Beta 9.3
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
 
@@ -10,6 +10,8 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 4. Dalam A/B/C, cari satu sampel berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak pasti · Langkau** jika ragu.
 5. Semak keputusan. Gunakan **Dengar Target** untuk menguji EQ. Semak preamp sebelum mengeksport.
 
+Jika aplikasi dijeda semasa saringan, tekan main semula. Tanda dan pelarasan kekal selagi halaman masih terbuka. Dua notch diuji satu demi satu menggunakan muzik. Semasa memperhalusi sesi, pilih untuk kekalkan, ganti atau buang notch lama. Jika notch berubah, enjin menganggar semula daripada delta terdahulu tanpa membawa kiraan pemerhatian lama.
+
 ## Cara membaca hasil
 
 - **Bukti tidak mencukupi** — skor bawah 55. Draf disimpan tanpa mengaktifkan EQ. Buka Sesi dan sahkan pilihan draf untuk melihat graf, menggabung atau mengeksport. Selepas muat semula, pengesahan perlu dibuat semula.
@@ -19,6 +21,10 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 Dua kawalan EQ sama diselitkan dalam ujian biasa. Ujian yang tamat awal mungkin mempunyai kurang kawalan. Pilihan bunyi asal, ulang dengar dan petikan bertindih tidak menurunkan skor dengan sendirinya. Jawapan setara berulang mungkin tidak cukup untuk menentukan arah EQ walaupun bunyi asal memang disukai.
 
 **Target peribadi (APRE)** menggabungkan lengkung FR dan pelarasan sesi. **Ketidakpastian anggaran (SD)** menerangkan sebaran model. **Ralat padanan (RMSE)** menunjukkan perbezaan antara lengkung sasaran dan padanan penapis. Ujian ini bukan pemeriksaan klinikal.
+
+Pratonton EQ dipilih secara automatik hanya jika EQ menang semakan akhir, sesi tiada amaran, skor sekurang-kurangnya 75 dan sekurang-kurangnya lima jawapan saringan 3 dB betul. Syarat lima jawapan ini hanya untuk pratonton. Ia tidak mengubah skor atau EQ. Jika bunyi asal dipilih secara lalai, tekan **Dengar Target** untuk membandingkan.
+
+Jika storan peranti gagal, gunakan **Cuba lagi** atau **Eksport backup** sebelum menutup aplikasi.
 
 ## Pasang pada telefon
 
@@ -31,6 +37,7 @@ Jalankan dari akar repositori dengan Python, Playwright dan Chromium. Tetapkan p
 ```sh
 python -m pip install playwright
 python -m playwright install chromium
+python tests/integrity.py
 python tests/regression.py
 python tests/vocal.py
 python tests/engine.py 200

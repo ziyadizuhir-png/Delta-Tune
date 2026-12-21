@@ -1,0 +1,180 @@
+"""Beta 9.3 integrasi UI sebenar dan fixture posterior. Jalankan dari akar repo."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+with sync_playwright() as w:
+    browser = w.chromium.launch(executable_path=os.getenv('CHROMIUM'),
+        args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
+    page = browser.new_page(viewport={'width':360,'height':780})
+    errors = []
+    page.on('pageerror',lambda error: errors.append(str(error)))
+    def run(name, body):
+        page.goto(Path('index.html').resolve().as_uri())
+        page.evaluate("""async()=>{
+          const check=(v,m)=>{if(!v)throw Error(m)};
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          const hide=()=>{
+            Object.defineProperty(document,'hidden',{value:true,configurable:true});
+            document.dispatchEvent(new Event('visibilitychange'));
+            delete document.hidden;
+            document.dispatchEvent(new Event('visibilitychange'));
+          };
+          const ready=()=>{state.passOrder=[];state.heardMsA=state.heardMsB=state.heardMsC=9000};
+          ensureAudio();await audioCtx.resume();
+        """+body+"}")
+        assert not errors, errors
+        print(name,flush=True)
+
+    run('replay, coverage, missing ID and undo',"""
+      selectSource('pink');startBlindTest(false,true);initPosteriors();
+      const p=Array.from(state.posteriors[0]), context=stimulusKey();
+      const src={id:'src',prior:p,context,bandIdx:0,choice:'A',profileA:zeros(),profileB:zeros(),gA:2,gB:-2,spread:2};
+      const obs={...src,id:'later',gA:3,gB:-3,strength:.32,lapse:.04,weak:true};
+      updatePosterior(0,3,-3,'A',.32,.04);
+      const expected=state.posteriors[0].slice();
+      state.posteriors[0]=Float64Array.from(p);
+      updatePosterior(0,2,-2,'A',1,.04);updatePosterior(0,3,-3,'A',.32,.04);
+      const before=state.posteriors[0].slice();
+      state.trialLog=[src,obs,...Array.from({length:10},(_,i)=>({...src,id:'b'+i,bandIdx:1+i%5,choice:i%2?'A':'B'}))];
+      state.indivTrials=14;state.bandTrialCounts=BANDS.map(()=>2);
+      state.phase='catch';state.catchTrialState.sourceTrial=src;prepareRound();
+      ready();submitChoice('A');
+      const same=p=>p.every((x,i)=>Math.abs(state.posteriors[0][i]-x)<1e-10);
+      check(same(expected)&&Math.abs(state.lapse6-.075)<1e-10,'historical strength and lapse');
+      check(state.trialLog[0].cancelled&&state.bandTrialCounts[0]===1,'cancel');
+      check(calcConfidenceScore().coverage===5/6&&reviewSession().n===12&&reviewSession().evidenceCount===11,'coverage');
+      check(!cancelObservation(0)&&same(expected),'idempotent');
+      check(Number.isFinite(bestPair(0).score),'cache');
+      state.extraBands=[];state.catchPassed=true;state.posteriorStats=BANDS.map(()=>({mean:0,sd:.8}));
+      check(!shouldFinishBlind(),'early stop');
+      undoRound();
+      check(same(before)&&!state.trialLog[0].cancelled&&state.checks.length===0&&state.lapse6===.04,'undo');
+      state.currentTrial.sourceTrialId='missing';ready();submitChoice('A');
+      check(!state.checks[0].valid&&same(before)&&state.lapse6===.04,'missing ID');
+      undoRound();state.currentTrial.sourceTrialId=src.id;ready();submitChoice('TIE');
+      check(same(before)&&!state.trialLog[0].cancelled,'tie');
+      check(nextCheck()?.bandIdx!==0,'no repeat of checked band');
+      const session={review:{validation:'target',flags:[],hits:4},confidence:{quality:80}};
+      check(initialCompareMode(session)==='flat','conservative preview');
+      session.review.hits=5;check(initialCompareMode(session)==='target','clear screening');
+      check(!validDistributions(BANDS.map(()=>Array(73).fill(1e308))),'overflow');
+      check(!validDistributions(BANDS.map(()=>Array(73).fill(0))),'zero mass');
+      check(Math.abs(expected.reduce((a,b)=>a+b)-1)<1e-10,'normalization');
+    """)
+    run('candidate quality, playback position and clip undo',"""
+      state.source='file';state.autoClip=true;state.sensitivityV5=[];initChecks();initPosteriors();
+      state.bandClips=BANDS.map(()=>({start:0,end:12,suitability:.9}));
+      state.currentTrial={bandIdx:5,window7:{quality:.1}};
+      check(!weakBand(5)&&weakBand(5,state.currentTrial),'planning vs listening');
+      state.clipSpec={band:BANDS.map(()=>LOG_FREQS.map(()=>1))};
+      state.trialLog=Array.from({length:4},()=>({choice:'A'}));
+      check(detailQueue().length===3,'detail');state.trialLog[0].cancelled=true;
+      check(!detailQueue().length,'cancelled detail');
+      const sr=audioCtx.sampleRate;
+      state.customBuffer=audioCtx.createBuffer(1,sr*25,sr);
+      state.customBuffer.getChannelData(0).fill(.02);
+      state.bandClipAlts=state.bandClips.map(c=>[c,{...c,start:10,end:24}]);
+      state.activity9=Array.from({length:251},(_,i)=>Math.max(0,i-70));
+      state.qualityGrid=BANDS.map(()=>({5:Array(126).fill(.1)}));
+      startBlindTest(false,true);state.phase='band';initPosteriors();
+      state.currentTrial={phase:'band',bandIdx:3,vocalIndex:0,gA:2,gB:-2};
+      const clip=getDesiredFileClip();
+      check(clip.start>=6.9&&weakBand(3,state.currentTrial),'actual quality');
+      ready();submitChoice('SKIP');
+      check(state.used9.length===1&&state.weakTrials[3]===0&&state.omitted8[3]===1,'skip');
+      state.bandAltIdx[3]=1;state.bandClips[3]=state.bandClipAlts[3][1];
+      undoRound();
+      check(!state.used9.length&&state.bandAltIdx[3]===0&&state.bandClips[3].start===0,'clip undo');
+      state.used9=[{start:10,end:14}];
+      check(!overlapSeconds(heardInterval({start:0,end:16},6))&&overlapSeconds(heardInterval({start:0,end:16},11))>0,'overlap');
+    """)
+    run('zero volume, pause, resume and session isolation',"""
+      selectSource('pink');syncVolume(0);startBlindTest();
+      check(!peakCheck.open,'zero sweep');startBlindTest(false,true);
+      await wait(250);check(!state.heardMsA,'zero dwell');
+      ready();submitChoice('A');check(!state.roundCount,'zero vote');
+      syncVolume(30);await wait(250);check(state.heardMsA>0,'audible dwell');
+      stopAudio();check(!canSubmitChoice(),'early pause');
+      ready();updateDwellUI();check(!chooseABtn.disabled&&canSubmitChoice(),'paused ready');
+      chooseABtn.click();check(state.roundCount===1,'paused vote');
+      state.sessions=[{id:'other',name:'other',deltas:[4,0,0,0,0,0],fine:[1,0,0]}];state.selectedSessionIds=['other'];
+      goToStep(3);adjust.open=true;
+      check(!document.querySelector('[data-tweak-band]'),'no edit UI');
+      tweakBandDelta(0,.5);navigate(2);
+      check(state.deltas[0]===0&&state.fine[0]===0&&state.sessions[0].deltas[0]===4,'unchanged');
+      hide();check(!state.isPlaying&&!canSubmitChoice(),'hidden');
+    """)
+    run('refining, original notch, FR, storage retry and legacy',"""
+      selectSource('pink');initPosteriors();
+      const old={id:'s',name:'IEM',deltas:zeros(),frCurve:LOG_FREQS.map(()=>1),frName:'a.txt',measurementRig:'5128',
+        peakHz:[{freq:6000,gain:-2,q:4}],posteriorDistributions:state.posteriors.map(p=>Array.from(p)),bandTrialCounts:BANDS.map(()=>3)};
+      state.sessions=[old];state.selectedSessionIds=['s'];goToStep(3);
+      refineMoreBtn.click();check(pkPrompt.textContent.includes('Saringan sahaja'),'non-file hint');
+      pkPlus.click();pkNext.click();pkKeep.click();
+      check(state.refining&&state.runPeak[0].freq===6000,'retain');
+      goToStep(3);document.querySelector('[data-delete-session]').click();check(state.sessions.length===1,'protected');
+      navigate(2);
+      state.bandTrialCounts=BANDS.map(()=>1);state.indivTrials=6;
+      state.trialLog=BANDS.map((_,i)=>({choice:i%2?'A':'B',context:stimulusKey()}));
+      state.finalVote='target';finishTest();
+      check(old.frName==='a.txt'&&old.measurementRig==='5128'&&old.frCurve.length===240&&old.peakHz.length===1,'metadata');
+      check(old.confidence.coverage===1&&old.bandTrialCounts.every(n=>n===4),'inherited coverage');
+      check(state.sessions.length===2,'backup');
+      const set=Storage.prototype.setItem;
+      Storage.prototype.setItem=()=>{throw Error('quota')};
+      check(!persistSessions()&&state.storageDirty&&!storageAlert.hidden,'quota');
+      Storage.prototype.setItem=set;retryStorage.click();
+      check(!state.storageDirty&&storageAlert.hidden,'retry');
+      state.runPeak=[];state.lastSavedSessionId=old.id;startBlindTest(true,true);
+      check(state.inheritedCounts.every(n=>!n),'changed notch invalidates history');
+      old.posteriorDistributions=null;state.lastSavedSessionId=old.id;startBlindTest(true,true);
+      check(state.inheritedCounts.every(n=>!n),'legacy no inherited evidence');
+    """)
+    run('screening lifecycle and rapid reopen',"""
+      const old=[{freq:6000,gain:-2,q:4}];let n=0;
+      for(let i=0;i<100;i++){checkPeak(()=>n++);pkCancel.click()}
+      checkPeak(()=>n++,true,old);await wait(100);
+      pkPlus.click();pkT.click();hide();
+      check(pkT.textContent.includes('4050'),'draft retained');
+      pkMark.click();hide();check(pkFreq.textContent.includes('1/2'),'mark retained');
+      pkNext.click();pkRemove.click();check(n===1&&!state.runPeak.length,'remove');
+      check(peakLimit(24000)*2**(1/6)<12000&&peakLimit(44100)===12000,'Nyquist');
+      checkPeak(()=>n++);pkPlay.click();pkCancel.click();hide();check(n===1&&!peakCheck.open,'cleanup');
+    """)
+    run('two notches, custom Q, interruptions and blind music votes',"""
+      const sr=audioCtx.sampleRate;
+      state.source='file';state.customBuffer=audioCtx.createBuffer(1,sr*8,sr);
+      const data=state.customBuffer.getChannelData(0);
+      for(let i=0;i<data.length;i++)data[i]=.02*Math.sin(2*Math.PI*6000*i/sr);
+      state.bandClips=BANDS.map(()=>({start:0,end:8,suitability:.8}));
+      const move=f=>{
+        const slider=pkPanel.querySelector('input');
+        slider.value=Math.round(10000*Math.log(f/4000)/Math.log(3));
+        slider.dispatchEvent(new Event('input'));
+      };
+      const until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await wait(50)}throw Error('audio timeout')};
+      let calls=0;
+      checkPeak(()=>calls++);
+      move(5280);pkS.click();move(6000);pkT.click();move(6720);pkE.click();pkMark.click();
+      move(8500);pkT.click();pkMark.click();hide();
+      check(pkFreq.textContent.includes('2/2'),'both retained');
+      pkReview.click();hide();pkContinue.click();
+      check(pkFreq.textContent.includes('4.17'),'Q from S/E');
+      for(let i=0;i<4;i++)pkWidth.click();
+      check(pkFreq.textContent.includes('4.17'),'Q cycle');
+      pkPlay.click();await until(()=>!pkYes.disabled);pkYes.click();hide();
+      check(pkFreq.textContent.includes('-2 dB · Q 4.17')&&!pkWidth.disabled&&pkAccept.disabled,'review pause');
+      pkPlay.click();await until(()=>!pkAccept.disabled);pkAccept.click();
+      pkPlay.click();await until(()=>!pkYes.disabled);pkYes.click();
+      await until(()=>!pkAccept.disabled);
+      const original=Math.random;Math.random=()=>.1;
+      pkAccept.click();pkMusic.click();pkMusic.click();hide();
+      check(pkVote0.disabled&&!pkMusic.disabled,'interrupted comparison');
+      pkMusic.click();await until(()=>!pkVote0.disabled);pkVote0.click();
+      check(calls===0&&pkVote0.disabled,'second independent vote');
+      pkMusic.click();await until(()=>!pkVote2.disabled);pkVote2.click();
+      Math.random=original;
+      check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===6000&&state.runPeak[0].q===4.17,'only accepted notch');
+    """)
+    browser.close()

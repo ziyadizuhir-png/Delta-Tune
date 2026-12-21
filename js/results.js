@@ -281,6 +281,12 @@ function renderSessionsPanel(skipList = false) {
       </div>`;
   }).join('');
 
+  if(state.testActive&&state.refining){
+    for(const el of list.querySelectorAll('[data-session-rig],[data-fr-session],[data-delete-session],[data-rename-session]')){
+      const id=el.dataset.sessionRig??el.dataset.frSession??el.dataset.deleteSession??el.dataset.renameSession;
+      if(id===state.lastSavedSessionId)el.disabled=true;
+    }
+  }
   list.querySelectorAll('[data-session-rig]').forEach(el=>el.onchange=()=>{
     const session=state.sessions.find(s=>s.id===el.dataset.sessionRig);
     if(!session)return;
@@ -304,15 +310,18 @@ function renderSessionsPanel(skipList = false) {
   }));
   list.querySelectorAll('[data-delete-session]').forEach(b => b.addEventListener('click', () => {
     const s = state.sessions.find(x => x.id === b.dataset.deleteSession); if (!s) return;
+    if(state.testActive&&state.refining&&s.id===state.lastSavedSessionId)return showToast('Selesaikan ujian sesi ini dahulu.','amber');
     if (!confirm(`Padam sesi "${s.name}"?`)) return;
     state.sessions = state.sessions.filter(x => x.id !== s.id);
     state.selectedSessionIds = state.selectedSessionIds.filter(x => x !== s.id);
-    persistSessions(); renderResults(); showToast('Sesi dipadam.', 'amber');
+    if(persistSessions())showToast('Sesi dipadam.', 'amber');
+    renderResults();
   }));
 }
 
 // Interactive band chips: allows ±0.5 dB live micro-tweaking when 0 or 1 session is active
 function tweakBandDelta(bandIdx, step) {
+  if(state.testActive)return showToast('Selesaikan ujian sebelum menyunting EQ.','amber');
   const sel = getSelectedSessions();
   if (sel.length === 1) {
     const s = sel[0];
@@ -330,7 +339,7 @@ function tweakBandDelta(bandIdx, step) {
 }
 
 function renderBandChips() {
-  const off = getNormOffset(state.exportSr), sel = getSelectedSessions(), editable = sel.length <= 1;
+  const off = getNormOffset(state.exportSr), sel = getSelectedSessions(), editable = !state.testActive && sel.length <= 1;
   const personalDeltas = getPersonalDeltaGains(state.intensity);
   const showDeltaSub = state.combineMode === 'target' && sel.some(s => Array.isArray(s.frCurve));
   $('bandChipsContainer').innerHTML = BANDS.map((b, i) => {

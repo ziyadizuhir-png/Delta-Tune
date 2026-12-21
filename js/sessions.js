@@ -7,6 +7,13 @@ function validSession(s) {
     (s.deltas == null || finiteArr(s.deltas, NB)) &&
     (!s.frCurve || validGridArr(s.frCurve));
 }
+function validDistributions(rows){
+  return Array.isArray(rows)&&rows.length===NB&&rows.every(row=>{
+    if(!finiteArr(row,73)||row.some(v=>v<0))return false;
+    const sum=row.reduce((a,b)=>a+b,0);
+    return Number.isFinite(sum)&&sum>0;
+  });
+}
 function normalizeSession(s) {
   const out = {...s,fine:fineOf(s)};
   if(!out.review || !Array.isArray(out.review.flags))out.review=null;
@@ -19,7 +26,7 @@ function normalizeSession(s) {
   out.trialCount = Number.isFinite(out.trialCount) ? Math.max(0, Math.floor(out.trialCount)) : 0;
   out.bandTrialCounts = Array.isArray(out.bandTrialCounts) && out.bandTrialCounts.length === NB && out.bandTrialCounts.every(v => Number.isFinite(v) && v >= 0)
     ? out.bandTrialCounts.map(v => Math.floor(v)) : null;
-  out.posteriorDistributions = Array.isArray(out.posteriorDistributions) && out.posteriorDistributions.length === NB && out.posteriorDistributions.every(a => Array.isArray(a) && a.length === 73 && a.every(v => Number.isFinite(v) && v >= 0))
+  out.posteriorDistributions = validDistributions(out.posteriorDistributions)
     ? out.posteriorDistributions.map(a => a.map(Number)) : null;
   out.measurementRig = ['711','5128','other','unknown'].includes(out.measurementRig) ? out.measurementRig : 'unknown';
   out.sensitivityV5=Array.isArray(out.sensitivityV5)?out.sensitivityV5.filter(x=>x&&Number.isInteger(x.band)&&x.band>=0&&x.band<NB&&Number.isFinite(x.gain)&&typeof x.correct==='boolean').slice(0,120):null;
@@ -32,7 +39,7 @@ function loadSessions() {
     state.sessions = Array.isArray(parsed) ? parsed.filter(validSession).map(normalizeSession) : [];
   } catch (e) { state.sessions = []; }
   const first=state.sessions[0];
-  if(first&&(needsReview(first)||first.review?.validation!=="target"))state.compareMode="flat";
+  state.compareMode=initialCompareMode(first);
   state.pendingDraft=isDraft(first)?first.id:null;
   state.selectedSessionIds=first&&!state.pendingDraft?[first.id]:[];
   invalidatePeqCache();
@@ -40,9 +47,16 @@ function loadSessions() {
 }
 function persistSessions() {
   invalidatePeqCache();
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessions)); }
-  catch (e) { showToast('Gagal menyimpan ke storan pelayar.', 'amber'); }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessions));
+    state.storageDirty=false;
+  } catch {
+    state.storageDirty=true;
+    showToast('Simpanan gagal. Eksport backup sebelum keluar.', 'amber');
+  }
+  $('storageAlert').hidden=!state.storageDirty;
   updateHeaderSessionsBadge();
+  return !state.storageDirty;
 }
 function updateHeaderSessionsBadge() { $('headerSessionsCount').textContent = state.sessions.length; }
 
@@ -85,7 +99,7 @@ function getApreSessionWeight(s, freq) {
   }
   if (!Number.isFinite(sd)) sd = 1.25;
   const quality = s.confidence && Number.isFinite(s.confidence.quality) ? Math.max(s.testEngine==='quick-precision-v6' ? .1:.5, Math.min(1, s.confidence.quality / 100)) : .75;
-  const catchFactor = ['review-v8','evidence-92'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
+  const catchFactor = ['review-v8','evidence-92','evidence-93'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
   const weight=i=>1/(1+.6*Math.min(3,s.review?.weakBands?.[i]||0));
   let j=0;while(j<NB-2&&bands[j+1].freq<freq)j++;
   const blend=Math.max(0,Math.min(1,Math.log(freq/bands[j].freq)/Math.log(bands[j+1].freq/bands[j].freq)));

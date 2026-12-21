@@ -5,7 +5,7 @@ const state = {
   activeSide:'A', heardMsA:0, heardMsB:0, dwellStartedAt:0, compareMode:'target', intensity:1, normalizePeak:false,
   exportTab:'apo', exportSr:48000, peqFitMode:'auto10',
   deltas:zeros(), history:[], profileA:zeros(), profileB:zeros(), customBuffer:null, clipSpec:null, tempoInfo:null,
-  phase:'macro', macroIdx:0, indivTrials:0, individualSlots:0, roundCount:0, lastBandIdx:-1, posteriors:[], posteriorStats:[], bandTrialCounts:zeros(),
+  phase:'macro', macroIdx:0, indivTrials:0, inheritedCounts:zeros(),storageDirty:false, roundCount:0, lastBandIdx:-1, posteriors:[], posteriorStats:[], bandTrialCounts:zeros(),
   currentTrial:null, trialLog:[], catchTrialState:{done:false,passed:null,scheduled:false,sourceTrial:null}, catchPassed:null,
   targetIemId:null, externalTargetFr:null, externalTargetName:'', externalTargetRig:'unknown', refining:false, hasUnsavedTestRun:false, setupFrPoints:null, setupFrName:'', sessions:[], selectedSessionIds:[],
   combineMode:'target', showIndividualCurves:true, lastSavedSessionId:null, replaceFrTargetId:null,

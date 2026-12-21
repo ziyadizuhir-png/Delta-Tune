@@ -41,11 +41,12 @@ function minimumListeningMs(){
 }
 function resetListening(){resetPass();state.activeSide='A';state.heardMsA=state.heardMsB=state.heardMsC=0;state.dwellStartedAt=0;lastDwellUiKey='';beginDwell();}
 function probeEvidence(b){return (state.sensitivityV5||[]).filter(x=>x.band===b);}
-// Six screening probes inform the range of comparisons, never the direction of EQ.
-function weakBand(i){
- const c=state.source==='file' && state.autoClip && state.bandClips?.[i];
- const w=state.currentTrial?.bandIdx===i&&state.currentTrial.window7;
- return !!c && (w?w.quality<.25:!Number.isFinite(c.suitability)||c.suitability<.25);
+// Only submitted observations may use the quality of a specific playback.
+function weakBand(i,trial=null){
+ if(i<0||state.source!=='file'||!state.autoClip)return false;
+ const q=trial?.bandIdx===i ? trial.clip9?.quality ?? trial.window7?.quality : undefined;
+ const quality=q ?? state.bandClips?.[i]?.suitability;
+ return !Number.isFinite(quality)||quality<.25;
 }
 function difficultBand(i){
  const a=probeEvidence(i).filter(x=>!x.weak && x.gain>=3);
@@ -59,7 +60,7 @@ function updateLapse(){
 }
 function detailQueue(){
  if(state.refining||weakBand(5)||difficultBand(5))return [];
- if(state.trialLog.filter(x=>x.choice!=='TIE').length<4)return [];
+ if(state.trialLog.filter(x=>!x.cancelled&&x.choice!=='TIE').length<4)return [];
  const spec=state.source==='file'?(state.autoClip?state.clipSpec?.band?.[5]:state.songSpecWeights):null;
  return [0,1,2].filter(i=>{
    if(state.source==='synth'||(typeof audioCtx!=='undefined' && audioCtx?.sampleRate && DETAIL[i].freq>=.46*audioCtx.sampleRate))return false;
@@ -100,7 +101,7 @@ function initChecks(){
 function nextCheck(){
  const log=state.trialLog;
  const seen=new Set(state.checks.map(c=>c.band));
- const pool=log.slice(0,-3).filter(r=>r.choice!=='TIE'&&!r.weak&&!seen.has(r.bandIdx)&&r.context===stimulusKey());
+ const pool=log.slice(0,-3).filter(r=>!r.cancelled&&r.choice!=='TIE'&&!r.weak&&!seen.has(r.bandIdx)&&r.context===stimulusKey());
  return pool.sort((a,b)=>b.spread-a.spread)[0];
 }
 function proceedBand(){
@@ -158,11 +159,29 @@ function peakChain(input,output){
  const nodes=[0,1].map(()=>{let b=audioCtx.createBiquadFilter();b.type='peaking';return b});
  input.connect(nodes[0]);nodes[0].connect(nodes[1]);nodes[1].connect(output);return nodes;
 }
-function checkPeak(done,allowCut=true){
+function peakLimit(sr){
+ return Math.min(12000,Math.floor(.46*sr/2**(1/6)));
+}
+function checkPeak(done,allowCut=true,previous=[]){
+ if(!(state.volume>0))return showToast('Volum aplikasi dimatikan. Laraskan pada tahap selesa.','amber');
  const box=$('peakCheck');if(box.open)return;const controller=new AbortController();
  stopProbe();stopAudio();ensureAudio();
  const ctx=audioCtx, title=$('pkTitle'),msg=$('pkPrompt'),read=$('pkFreq'),panel=$('pkPanel'),bar=$('pkBar');
- let marks=[],cuts=[],token=0,sources=[],frame,resumeScreen,idx=0;
+ const limit=peakLimit(ctx.sampleRate),old=sessionCuts(previous);
+ const canCut=allowCut&&state.source==='file'&&!!state.customBuffer;
+ let marks=[],cuts=[],token=0,sources=[],frame,pauseScreen=stop,idx=0,closed=false;
+ function cleanup(){
+   if(closed)return;
+   closed=true;controller.abort();stop();panel.replaceChildren();
+ }
+ function whenRunning(fn){
+   if(closed||document.hidden||!state.volume)return;
+   if(ctx.state==='running')return fn();
+   const key=++token;
+   ctx.resume().then(()=>{
+     if(key===token&&!closed&&!document.hidden&&ctx.state==='running')fn();
+   }).catch(()=>{if(key===token)msg.textContent='Audio dijeda. Tekan main semula.'});
+ }
  const toneLevel=Math.min(.012,state.volume*.02);
  function stop(){
    token++;cancelAnimationFrame(frame);
@@ -170,13 +189,14 @@ function checkPeak(done,allowCut=true){
    sources=[];
  }
  function page(t,m){
-   stop();title.textContent=t;msg.textContent=m;panel.replaceChildren();read.textContent='';bar.hidden=true;
+   stop();pauseScreen=stop;title.textContent=t;msg.textContent=m;panel.replaceChildren();read.textContent='';bar.hidden=true;
  }
  function button(id,label,fn,primary=false){
-   const b=uiElement('button',primary?'accent8':'',label);b.id=id;b.onclick=fn;panel.append(b);return b;
+   const b=uiElement('button',primary?'accent8':'',label);b.id=id;b.onclick=e=>{if(!closed&&panel.contains(b))fn(e)};panel.append(b);return b;
  }
  function finish(list){
-   stop();box.close();state.runPeak=sessionCuts(list);done();
+   if(closed||document.hidden||!state.volume)return;
+   cleanup();box.close();state.runPeak=sessionCuts(list);done();
  }
  function tone(hz,t,duration,db=0,end=hz){
    const s=ctx.createOscillator(),g=ctx.createGain(),level=toneLevel*10**(db/20);
@@ -185,32 +205,44 @@ function checkPeak(done,allowCut=true){
    g.gain.setValueAtTime(level,t+duration-.03);g.gain.linearRampToValueAtTime(0,t+duration);
    s.connect(g);g.connect(ctx.destination);sources.push(s);s.start(t);s.stop(t+duration);return s;
  }
+ function decide(list){
+   if(!old.length)return finish(list);
+   page('Notch sesi asal',old.map(f=>f.freq+' Hz · '+f.gain+' dB · Q '+f.q).join(' / '));
+   button('pkKeep','Kekalkan notch asal',()=>finish(old),!list.length);
+   if(list.length)button('pkReplace','Ganti dengan pilihan baharu',()=>finish(list),true);
+   button('pkRemove','Buang notch asal',()=>finish([]));
+ }
  let widths=[];
  function sweep(){
-  resumeScreen=sweep;marks=[];cuts=[];widths=[];idx=0;
-  page('1 · Cari peak','Mulakan perlahan. Seret untuk ambil alih. T sahaja memadai. S dan E menentukan lebar anggaran.');
-  let f=4000,auto=false,active=false,draft={},deadline,point,started;
-  const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=10000;slider.value=0;slider.setAttribute('aria-label','Frekuensi 4 hingga 12 kHz');panel.append(slider);
+  if(limit<=4000){
+    page('Julat audio terhad','Kadar sampel terlalu rendah untuk saringan ini.');
+    button('pkDone','Teruskan tanpa saringan',()=>decide([]));return;
+  }
+  page('1 · Cari peak',canCut?'Seret untuk melaras. T sahaja memadai. S dan E menganggar lebar.':'Saringan sahaja. Tanda tidak disimpan. Pengesahan notch memerlukan lagu dalam ujian utama.');
+  let f=4000,auto=false,draft={},point,started;
+  const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=10000;slider.value=0;slider.setAttribute('aria-label','Frekuensi 4000 hingga '+limit+' Hz');panel.append(slider);
   function display(){
    read.textContent=f+' Hz · '+marks.length+'/2';
-   slider.value=Math.round(10000*Math.log(f/4000)/Math.log(3));
+   slider.value=Math.round(10000*Math.log(f/4000)/Math.log(limit/4000));
    for(const k of ['S','T','E'])$( 'pk'+k).textContent=k+' '+(draft[k]||'—');
    save.disabled=!draft.T||marks.length>=2;
   }
-  function halt(){stop();active=auto=false;clearTimeout(deadline)}
+  function halt(){stop();auto=false}
+  pauseScreen=()=>{halt();display();msg.textContent='Dijeda. Tanda anda dikekalkan.'};
   function manual(hz){
-   halt();f=Math.max(4000,Math.min(12000,Math.round(hz)));display();
-   ctx.resume();tone(f,ctx.currentTime+.005,1.2);active=true;
+   halt();f=Math.max(4000,Math.min(limit,Math.round(hz)));display();
+   whenRunning(()=>tone(f,ctx.currentTime+.005,1.2));
   }
-  slider.oninput=()=>manual(4000*3**(+slider.value/10000));
+  slider.oninput=()=>manual(4000*(limit/4000)**(+slider.value/10000));
   const row=(...nodes)=>{const el=uiElement('div','');el.style.cssText='display:flex;gap:6px';el.append(...nodes);panel.append(el)};
   row(button('pkMinus','−50 Hz',()=>manual(f-50)),button('pkPlus','+50 Hz',()=>manual(f+50)));
   row(button('pkPlay','▶ Auto',()=>{
-   halt();ctx.resume();if(f>=11990)f=4000;
-   active=auto=true;started=ctx.currentTime+.06;point=f;
-   const dur=20*Math.log(12000/f)/Math.log(3),osc=tone(f,started,dur,0,12000);
-   function tick(){if(!auto)return;f=Math.min(12000,Math.round(point*3**(Math.max(0,ctx.currentTime-started)/20)));display();frame=requestAnimationFrame(tick)}
-   tick();osc.onended=()=>{halt();f=12000;display();msg.textContent='Sweep selesai. Simpan tanda atau teruskan.'};
+   halt();whenRunning(()=>{if(f>=limit-10)f=4000;
+   auto=true;started=ctx.currentTime+.06;point=f;
+   const dur=Math.max(.07,20*Math.log(limit/f)/Math.log(3)),osc=tone(f,started,dur,0,limit);
+   function tick(){if(!auto)return;f=Math.min(limit,Math.round(point*(limit/point)**(Math.max(0,ctx.currentTime-started)/dur)));display();frame=requestAnimationFrame(tick)}
+   tick();osc.onended=()=>{halt();f=limit;display();msg.textContent='Sweep selesai. Simpan tanda atau teruskan.'};
+   });
   },true),button('pkStop','■ Henti',halt));
   row(...['S','T','E'].map(k=>button('pk'+k,k,()=>{if(draft[k]===f)delete draft[k];else draft[k]=f;display()})));
   panel.append(uiElement('p','','S mula · T puncak · E akhir'));
@@ -226,30 +258,30 @@ function checkPeak(done,allowCut=true){
   button('pkReview','Semak tanda',()=>{
    if(Object.keys(draft).length&&!commit())return;
    if(!marks.length){msg.textContent='Tandakan T dahulu.';return}
-   halt();if(!allowCut||state.source!=='file'||!state.customBuffer){page('Semakan selesai','Pengesahan notch memerlukan lagu dalam ujian utama.');button('pkDone','Teruskan',()=>finish([]));return}
+   halt();if(!canCut)return decide([]);
    page('Semak kedudukan IEM','Pasang semula IEM dengan kedap yang sama.');button('pkContinue','Dengar semula',review,true)
   },true);
-  const next=button('pkNext','Tiada peak · Teruskan',()=>finish([]));
+  const next=button('pkNext',old.length?'Semak notch asal':canCut?'Tiada peak · Teruskan':'Teruskan',()=>decide([]));
   next.disabled=true;
   for(const id of ['pkPlay','pkMinus','pkPlus'])$(id).addEventListener('click',()=>next.disabled=false);
   slider.addEventListener('input',()=>next.disabled=false);display();
  }
  function review(){
-   if(idx>=marks.length)return cuts.length?musicTest():finish([]);
-   resumeScreen=review;
-   page('2 · Semak '+(idx+1)+' / '+marks.length,'Dengar kiri, tengah, kanan. Laraskan lokasi jika tanda terlambat. Pilih hanya jika nada tengah jelas lebih kuat.');
-   let f=marks[idx],db=0,q=widths[idx]||5,heard=false;
-   const slider=document.createElement('input');slider.type='range';slider.min=Math.max(4000,Math.round(f*.91));slider.max=Math.min(12000,Math.round(f*1.09));slider.value=f;slider.setAttribute('aria-label','Frekuensi peak');panel.append(slider);
+   if(idx>=marks.length)return cuts.length?musicTest(0,[]):decide([]);
+   page('2 · Semak '+(idx+1)+' / '+marks.length,'Bandingkan nada tengah dengan dua nada rujukan. Jika ragu, ulang. Pilih hanya jika nada tengah jelas lebih kuat.');
+   const baseQ=widths[idx]||5,options=[baseQ,...[3,5,8].filter(v=>Math.abs(v-baseQ)>.05)];
+   let f=marks[idx],db=0,q=baseQ,heard=false;
+   const slider=document.createElement('input');slider.type='range';slider.min=Math.max(4000,Math.round(f*.91));slider.max=Math.min(limit,Math.round(f*1.09));slider.value=f;slider.setAttribute('aria-label','Frekuensi peak');panel.append(slider);
    function label(){read.textContent=f+' Hz · '+db+' dB · Q '+q}
    label();
-   const play=button('pkPlay','▶ Dengar tiga nada',()=>{
+   const play=button('pkPlay','▶ Dengar tiga nada',()=>whenRunning(()=>{
      stop();const key=token,t=ctx.currentTime+.05;
      heard=false;yes.disabled=accept.disabled=slider.disabled=width.disabled=true;
      for(let i=-1;i<=1;i++){
        const s=tone(f*2**(i/6),t+(i+1)*.55,.39,i===0?db:0);
        if(i===1)s.onended=()=>{if(key===token){heard=true;yes.disabled=db<=-6;accept.disabled=!db;slider.disabled=width.disabled=false}};
      }
-   },true);
+   }),true);
    const yes=button('pkYes','Tengah lebih kuat',()=>{
      if(!heard)return;
      db-=db===0?2:1;label();yes.textContent='Masih kuat · kurangkan lagi';
@@ -257,7 +289,8 @@ function checkPeak(done,allowCut=true){
      play.click();
    });
    const width=button('pkWidth','Lebar · Q '+q,()=>{
-     q=q===5?8:q===8?3:5;width.textContent=({3:'Lebar',5:'Lebar sederhana',8:'Sempit'})[q]+' · Q '+q;label();
+     q=options[(options.indexOf(q)+1)%options.length];
+     width.textContent=(q===baseQ?'Asal':({3:'Lebar',5:'Lebar sederhana',8:'Sempit'})[q])+' · Q '+q;label();
    });
    const accept=button('pkAccept','Cuba pada muzik',()=>{
      if(!heard||!db)return;
@@ -265,25 +298,30 @@ function checkPeak(done,allowCut=true){
      idx++;review();
    });
    yes.disabled=accept.disabled=true;
-   slider.oninput=()=>{f=+slider.value;db=0;label();yes.disabled=accept.disabled=true;yes.textContent='Tengah lebih kuat'};
+   pauseScreen=()=>{
+     stop();heard=false;yes.disabled=accept.disabled=true;slider.disabled=width.disabled=false;
+     label();msg.textContent='Dijeda. Dengar semula untuk mengesahkan.';
+   };
+   slider.oninput=()=>{heard=false;f=+slider.value;db=0;label();yes.disabled=accept.disabled=true;yes.textContent='Tengah lebih kuat'};
    button('pkLess','Kurangkan potongan 1 dB',()=>{if(db<0&&heard){db++;label();play.click()}});
    button('pkNo','Tiada peak / tak pasti',()=>{idx++;review()});
  }
- let side=Math.random()<.5?'A':'B';
- function musicTest(){
-   resumeScreen=musicTest;
-   page('3 · Pilih bunyi muzik','Dengar petikan sama dua kali. Pilih yang lebih selesa. Jika setara, bunyi asal dikekalkan.');
+ function musicTest(index,accepted){
+   if(index>=cuts.length)return decide(accepted);
+   const side=Math.random()<.5?'A':'B',cut=cuts[index];
+   page('3 · Pilih bunyi muzik'+(cuts.length>1?' · '+(index+1)+'/'+cuts.length:''),
+     'Bandingkan potongan '+cut.freq+' Hz. Jika setara, kekalkan bunyi sebelumnya.');
    const buf=state.customBuffer,clip=state.bandClips?.[5]||{start:0,end:buf.duration};
-   const sample=getLoopBuffer(clip)||buf,d=Math.min(3,sample.duration),filters=sessionCuts(cuts);
-   const pair=measurePair([],filters,ctx.sampleRate,sample,Math.floor(d*ctx.sampleRate));
-   if(!pair){msg.textContent='Petikan tidak dapat dipadankan.';button('pkNo','Teruskan tanpa notch',()=>finish([]));return}
-   const start=button('pkMusic','▶ Dengar A kemudian B',()=>{
+   const sample=getLoopBuffer(clip)||buf,d=Math.min(3,sample.duration),filters=sessionCuts([...accepted,cut]);
+   const pair=measurePair(accepted,filters,ctx.sampleRate,sample,Math.floor(d*ctx.sampleRate));
+   if(!pair){msg.textContent='Petikan tidak dapat dipadankan.';button('pkNo','Langkau potongan ini',()=>musicTest(index+1,accepted));return}
+   const start=button('pkMusic','▶ Dengar A kemudian B',()=>whenRunning(()=>{
      stop();const key=token;tog(true);
      const base=ctx.currentTime+.06;
      for(const [i,id] of ['A','B'].entries()){
        const t=base+i*(d+.18),s=ctx.createBufferSource(),g=ctx.createGain();
        s.buffer=sample;let tail=s;
-       if(id===side)for(const f of filters){
+       for(const f of (id===side?filters:accepted)){
          const b=ctx.createBiquadFilter();b.type='peaking';b.frequency.value=f.freq;b.Q.value=f.q;b.gain.value=f.gain;tail.connect(b);tail=b;
        }
        tail.connect(g);g.connect(masterGain);
@@ -293,21 +331,26 @@ function checkPeak(done,allowCut=true){
        if(i)s.onended=()=>{if(key===token){cancelAnimationFrame(frame);read.textContent='Pilih A atau B';tog(false)}};
      }
      function tick(){read.textContent=ctx.currentTime<base+d?'A':ctx.currentTime<base+d+.18?'…':'B';frame=requestAnimationFrame(tick)}tick();
-   },true);
-   const votes=['A','B','Setara / tak pasti'].map((id,i)=>button('pkVote'+i,id,()=>finish(id===side?cuts:[])));
+   }),true);
+   const votes=['A','B','Setara / tak pasti'].map((id,i)=>button('pkVote'+i,id,()=>musicTest(index+1,id===side?filters:accepted)));
    function tog(b){votes.forEach(x=>x.disabled=b);start.disabled=b}
+   pauseScreen=()=>{stop();tog(true);start.disabled=false;read.textContent='Dijeda. Dengar semula.'};
    tog(true);start.disabled=false;
  }
- function hide(){if(document.hidden){stop();resumeScreen()}}
- document.addEventListener('visibilitychange',hide);
- box.onclose=()=>{controller.abort();stop();document.removeEventListener('visibilitychange',hide)};
- $('pkCancel').onclick=()=>{stop();box.close()};
+ const events={signal:controller.signal};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseScreen()},events);
+ window.addEventListener('pagehide',()=>pauseScreen(),events);
+ ctx.addEventListener('statechange',()=>{if(ctx.state!=='running')pauseScreen()},events);
+ box.addEventListener('cancel',cleanup,events);
+ box.addEventListener('close',()=>{if(!box.open)cleanup()},events);
+ $('pkCancel').addEventListener('click',()=>{cleanup();box.close()},events);
  sweep();box.showModal();
 }
 function startBlindTest(extra=false,checked=false){
  if(!checked){
   if(state.source==='file'&&state.analyzing)return showToast('Tunggu Auto-Clip siap.','amber');
-  return checkPeak(()=>startBlindTest(extra,true));
+  const previous=extra?state.sessions.find(x=>x.id===state.lastSavedSessionId)?.peakHz:[];
+  return checkPeak(()=>startBlindTest(extra,true),true,previous);
  }
 
   if(state.source==='file' && state.analyzing){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}
@@ -333,17 +376,24 @@ function startBlindTest(extra=false,checked=false){
     state.refining = true; state.history = [];
     state.phase = 'band'; state.macroIdx = 3;
   }
-  state.indivTrials = 0; state.individualSlots = 0; state.roundCount = 0; state.lastBandIdx = -1;
+  state.inheritedCounts=zeros();state.indivTrials = 0; state.roundCount = 0; state.lastBandIdx = -1;
   state.trialLog = []; state.catchTrialState = { done:false, passed:null, scheduled:false, sourceTrial:null };
   state.catchPassed = null; state.currentTrial = null; state.posteriors = []; state.posteriorStats = []; state.bandTrialCounts = zeros();
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = '';
   if (extra) {
     const old=state.sessions.find(x=>x.id===state.lastSavedSessionId);state.runName=old?.name||'';
+    if(old)state.deltas=old.deltas?[...old.deltas]:BANDS.map(b=>PEQEngine.evalGridAt(old.deltaCurve,b.freq));
+    state.runFr=old?.frCurve||null;state.runRig=old?.measurementRig||'unknown';state.runFrName=old?.frName||'';
     state.fine=[...fineOf(old)];
-    if(old?.posteriorDistributions?.every(p=>p.reduce((a,b)=>a+b,0)>0)){
+    const samePeaks=JSON.stringify(sessionCuts(old?.peakHz))===JSON.stringify(sessionCuts(state.runPeak));
+    if(samePeaks&&validDistributions(old?.posteriorDistributions)){
+      state.inheritedCounts=[...(old.bandTrialCounts||zeros())];
       state.posteriors=old.posteriorDistributions.map(p=>{const z=p.reduce((a,b)=>a+b,0);return Float64Array.from(p,v=>v/z);});
       state.posteriorStats=state.posteriors.map(posteriorMeanSd);state.deltas=state.posteriorStats.map(x=>x.mean);
-    }else initPosteriors(true);
+    }else {
+      if(!samePeaks)state.sensitivityV5=[];
+      initPosteriors(true);
+    }
   }
   goToStep(2); prepareRound();
   if (!state.isPlaying) startAudio();
@@ -366,19 +416,16 @@ const MACRO_AXES = [
 ];
 // Categorical A/B/TIE psychometric likelihood. A small lapse mixture avoids
 // treating every response as perfectly reliable; the lapse allowance changes with control errors.
-function choiceLikelihoods(theta,gA,gB,bandIdx=-1){
+function choiceLikelihoods(theta,gA,gB,lapse=lapseRate()){
   const tau=.95, tie=.65, diff=Math.abs(gB-theta)-Math.abs(gA-theta), logistic=x=>1/(1+Math.exp(-Math.max(-40,Math.min(40,x))));
-  const a=logistic((diff-tie)/tau), b=logistic((-diff-tie)/tau), lapse=lapseRate();
+  const a=logistic((diff-tie)/tau), b=logistic((-diff-tie)/tau);
   return {A:(1-lapse)*a+lapse/3,B:(1-lapse)*b+lapse/3,TIE:(1-lapse)*Math.max(0,1-a-b)+lapse/3};
-}
-function entropyBits(p) {
-  let h = 0; for (const v of p) if (v > 1e-15) h -= v * Math.log2(v); return h;
 }
 // I(theta; response) = H(response) - E[H(response | theta)].
 // A posterior is updated in place, so its cached pair is invalidated on every vote.
 const pairCache=new WeakMap();
 function h3(a,b,c){
- return -(a*Math.log2(a)+b*Math.log2(b)+c*Math.log2(c));
+ return -(a? a*Math.log2(a):0)-(b? b*Math.log2(b):0)-(c? c*Math.log2(c):0);
 }
 function expectedInformationGain(p,gA,gB){
  let a=0,b=0,c=0,h=0;
@@ -420,7 +467,7 @@ function chooseNextBand() {
   }
   return best;
 }
-function setPairForBand(bandIdx, mean, sd) {
+function setPairForBand(bandIdx) {
   const {spread,center}=bestPair(bandIdx);
   const flip = Math.random() < .5 ? 1 : -1;
   const a = [...state.deltas], b = [...state.deltas];
@@ -436,7 +483,7 @@ function prepareRound() {
   else if(state.phase==='detailCheck')r=checkDetail();
   else if(state.phase==='control'){
     state.profileA=[...state.deltas];state.profileB=[...state.deltas];
-    r={phase:'control',bandIdx:Math.floor(Math.random()*6)};
+    r={phase:'control',bandIdx:Math.floor(Math.random()*NB)};
   }else if(state.phase==='validate'){
     const targetSide=Math.random()<.5?'A':'B';
     state.profileA=targetSide==='A'?[...state.deltas]:zeros();
@@ -453,14 +500,14 @@ function prepareRound() {
     const odd=['A','B','C'][Math.floor(Math.random()*3)],sign=Math.random()<.5?-1:1;
     state.autoLevel=true;setAutoLevelBtn();state.profileA=[...state.deltas]; state.profileB=[...state.deltas];
     const base=Math.max(-9+gain,Math.min(9-gain,state.deltas[bandIdx]));state.profileA[bandIdx]=base;state.profileB[bandIdx]=base+sign*gain;
-    r={phase:'sensitivity',bandIdx,odd,gain,sign,retry7:task.retry||0};if(state.autoSwitch)stopAutoSwitch();
+    r={phase:'sensitivity',bandIdx,odd,gain,sign,retry7:task.retry||0};
   } else if (state.phase === 'catch') {
     const src = state.catchTrialState.sourceTrial;
     if (!src) { state.catchTrialState.done = true; state.catchTrialState.scheduled = false; state.phase = 'band'; return prepareRound(); }
     state.profileA = [...src.profileB]; state.profileB = [...src.profileA];
     r = { phase:'catch', bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
   } else {
-    const bandIdx = chooseNextBand(), st = state.posteriorStats[bandIdx], pair = setPairForBand(bandIdx, st.mean, st.sd);
+    const bandIdx = chooseNextBand(), pair = setPairForBand(bandIdx);
     r = { phase:'band', bandIdx, ...pair }; state.lastBandIdx = bandIdx;
   }
   r.fineA??=state.fine;r.fineB??=state.fine;
@@ -476,10 +523,11 @@ function prepareRound() {
 }
 function snapshotBlindState() {
   return {
+    used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
     enrich:{controls:[...state.controls],omitted8:[...state.omitted8],skips7:state.skips7,fine:[...state.fine],candidate:[...state.candidate],extraBands:[...state.extraBands],fineQueue:[...state.fineQueue],fineTested:[...state.fineTested],detailAccepted:state.detailAccepted,control:state.control,lapse6:state.lapse6},
     screenOrder:[...state.screenOrder],checks:[...state.checks],weakTrials:[...state.weakTrials],retries:state.retries,finalVote:state.finalVote,uncertain:state.uncertainV5,
     deltas:[...state.deltas], posteriors:state.posteriors.map(p => new Float64Array(p)), posteriorStats:state.posteriorStats.map(x => ({...x})),
-    phase:state.phase, macroIdx:state.macroIdx, indivTrials:state.indivTrials, individualSlots:state.individualSlots, lastBandIdx:state.lastBandIdx, bandTrialCounts:[...(state.bandTrialCounts || zeros())],
+    phase:state.phase, macroIdx:state.macroIdx, indivTrials:state.indivTrials,  lastBandIdx:state.lastBandIdx, bandTrialCounts:[...(state.bandTrialCounts || zeros())],
     catchTrialState:{ ...state.catchTrialState, sourceTrial:state.catchTrialState.sourceTrial ? { ...state.catchTrialState.sourceTrial, profileA:[...state.catchTrialState.sourceTrial.profileA], profileB:[...state.catchTrialState.sourceTrial.profileB] } : null },
     catchPassed:state.catchPassed, roundCount:state.roundCount,
     profileA:[...state.profileA], profileB:[...state.profileB],
@@ -490,9 +538,19 @@ function snapshotBlindState() {
   };
 }
 function restoreBlindState(x) {
+  state.used9=x.used9.map(v=>({...v}));state.overlap9=x.overlap9;
+  state.bandAltIdx=[...x.bandAltIdx];
+  if(state.source==='file'&&state.bandClipAlts&&state.bandClips){
+    state.bandAltIdx.forEach((index,i)=>{
+      const clip=state.bandClipAlts[i]?.[index];
+      if(!clip)return;
+      state.bandClips[i]=clip;
+      if(state.clipSpec?.band)state.clipSpec.band[i]=clip.spec;
+    });
+  }
   Object.assign(state,x.enrich);state.screenOrder=[...x.screenOrder];state.checks=[...x.checks];state.weakTrials=[...x.weakTrials];state.retries=x.retries;state.finalVote=x.finalVote;state.uncertainV5=x.uncertain;
   state.deltas = [...x.deltas]; state.posteriors = x.posteriors.map(p => new Float64Array(p)); state.posteriorStats = x.posteriorStats.map(v => ({...v}));
-  state.phase = x.phase; state.macroIdx = x.macroIdx; state.indivTrials = x.indivTrials; state.individualSlots = x.individualSlots; state.lastBandIdx = x.lastBandIdx; state.bandTrialCounts = [...(x.bandTrialCounts || zeros())];
+  state.phase = x.phase; state.macroIdx = x.macroIdx; state.indivTrials = x.indivTrials; state.lastBandIdx = x.lastBandIdx; state.bandTrialCounts = [...(x.bandTrialCounts || zeros())];
   state.catchTrialState = {...x.catchTrialState}; state.catchPassed = x.catchPassed; state.roundCount = x.roundCount;
   state.profileA = [...x.profileA]; state.profileB = [...x.profileB];
   state.currentTrial = x.currentTrial ? { ...x.currentTrial, vec:x.currentTrial.vec ? [...x.currentTrial.vec] : undefined } : null;
@@ -500,12 +558,17 @@ function restoreBlindState(x) {
   state.sensitivityV5=[...(x.sensitivityV5||[])];state.probeIdxV5=x.probeIdxV5;state.heardMsC=0;
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = ''; resetPass();state.activeSide=state.passOrder[0]||x.activeSide;
   state.activeClipKey=null;syncFileClipIfNeeded(); applyCurrentEQ(); setActiveSide(state.activeSide, true); updateRoundUI(); updateDwellUI(); updateAutoClipUI();
+  if(state.source==='file'&&state.bandClips)renderClipPreview();
 }
-function updatePosterior(bandIdx, gA, gB, choice) {
+function observationStrength(i,weak){
+  return weak ? .32 : difficultBand(i) ? .8 : 1;
+}
+function updatePosterior(bandIdx,gA,gB,choice,
+  strength=observationStrength(bandIdx,weakBand(bandIdx,state.currentTrial)),lapse=lapseRate()) {
   const p = state.posteriors[bandIdx];pairCache.delete(p);let sum=0;
-  const strength=weakBand(bandIdx) ? .32:difficultBand(bandIdx) ? .8:1;
+
   for (let i=0;i<73;i++) {
-    const theta=-9+i*.25, likelihood=choiceLikelihoods(theta,gA,gB)[choice] || 1e-12;
+    const theta=-9+i*.25, likelihood=choiceLikelihoods(theta,gA,gB,lapse)[choice] || 1e-12;
     p[i] *= Math.pow(Math.max(1e-12, likelihood),strength); sum += p[i];
   }
   if (!(sum>0) || !Number.isFinite(sum)) state.posteriors[bandIdx]=makePrior(state.deltas[bandIdx],1.5,.04);
@@ -513,20 +576,39 @@ function updatePosterior(bandIdx, gA, gB, choice) {
   state.posteriorStats[bandIdx]=posteriorMeanSd(state.posteriors[bandIdx]);
   state.deltas[bandIdx]=state.posteriorStats[bandIdx].mean;
 }
+// Replace the entry instead of mutating snapshots or the reverse-check source.
+function cancelObservation(pos){
+  const src=state.trialLog[pos];
+  if(!src||src.cancelled||!src.prior)return false;
+  const i=src.bandIdx;
+  state.trialLog[pos]={...src,cancelled:true};
+  state.bandTrialCounts=zeros();
+  for(const obs of state.trialLog)if(!obs.cancelled)state.bandTrialCounts[obs.bandIdx]++;
+  state.posteriors[i]=Float64Array.from(src.prior);
+  state.posteriorStats[i]=posteriorMeanSd(state.posteriors[i]);
+  state.deltas[i]=state.posteriorStats[i].mean;
+  for(const obs of state.trialLog.slice(pos+1)){
+    if(!obs.cancelled&&obs.bandIdx===i)updatePosterior(i,obs.gA,obs.gB,obs.choice,obs.strength,obs.lapse);
+  }
+  return true;
+}
 function submitChoice(choice) {
   if (state.step !== 2 || !state.currentTrial) return;
   accumulateDwell();
-  if(document.hidden||!audioCtx||audioCtx.state!=='running'||!state.isPlaying)return;
-  if (state.passOrder?.length || state.heardMsA < minimumListeningMs() || state.heardMsB < minimumListeningMs() || (isSensitivityTrial() && state.heardMsC < minimumListeningMs())) { showToast('Dengar semua pilihan secukupnya dahulu.', 'amber'); return; }
+  if(!canSubmitChoice()){showToast(state.volume>0?'Dengar semua pilihan secukupnya dahulu.':'Volum aplikasi dimatikan.', 'amber');return}
   if(!(isSensitivityTrial()?['A','B','C','SKIP']:['A','B','TIE','SKIP']).includes(choice))return;
   if(state.cross&&choice==='SKIP')return;
   const r = state.currentTrial;
-  if(state.source==='file'&&r.clip9&&!state.cross&&r.phase!=='validate')state.used9.push({start:r.clip9.start,end:Math.min(r.clip9.end,r.clip9.start+Math.max(state.heardMsA,state.heardMsB,state.heardMsC)/1000+.06)});
-  if(r.phase==='validate')state.overlap9=r.overlap9;
   if(state.cross)return crossVote(choice);
   state.history.push(snapshotBlindState());
+  if(state.source==='file'&&r.clip9){
+    const heard=Math.max(state.heardMsA,state.heardMsB,state.heardMsC)/1000;
+    const interval=heardInterval(r.clip9,heard);
+    if(r.phase==='validate')state.overlap9=overlapSeconds(interval)>0;
+    else state.used9.push(interval);
+  }
   if(r.phase==='sensitivity'){
-    const skip=choice==='SKIP',correct=choice===r.odd,weak=weakBand(r.bandIdx);
+    const skip=choice==='SKIP',correct=choice===r.odd,weak=weakBand(r.bandIdx,r);
     state.sensitivityV5.push({band:r.bandIdx,gain:r.gain,sign:r.sign,correct,skip,source:state.source,weak});
     if((skip||!correct||weak)&&r.gain>=3&&r.gain<6&&state.screenOrder.length<8){
       const alternate=r.bandIdx!==3&&!r.retry7&&(skip||weak)&&state.source==='file'&&state.autoClip&&state.bandClipAlts?.[r.bandIdx]?.length>1;
@@ -544,8 +626,8 @@ function submitChoice(choice) {
   if(choice==='SKIP'){
     state.skips7++;
     if(r.phase==='band'){
-      state.indivTrials++;state.individualSlots++;state.roundCount++;
-      state.omitted8[r.bandIdx]++;state.weakTrials[r.bandIdx]++;proceedBand();return;
+      state.indivTrials++;state.roundCount++;
+      state.omitted8[r.bandIdx]++;proceedBand();return;
     }
     if(r.phase==='catch'||r.phase==='control'){
       if(r.phase==='control')recordControl(null);
@@ -584,32 +666,28 @@ function submitChoice(choice) {
     state.roundCount++;finishTest();return;
   }
   if(r.phase==='catch'){
-    const src=state.catchTrialState.sourceTrial;
-    const valid=src.context===stimulusKey()&&!weakBand(r.bandIdx)&&(!src.window7||src.window7.start===r.window7?.start);
+    const pos=state.trialLog.findIndex(x=>x.id===r.sourceTrialId);
+    const src=state.trialLog[pos];
+    const valid=!!src?.prior&&!src.cancelled&&src.id===state.catchTrialState.sourceTrial?.id&&
+      src.bandIdx===r.bandIdx&&src.context===stimulusKey()&&!weakBand(r.bandIdx,r)&&
+      (!src.clip9||(src.clip9.start===r.clip9?.start&&src.clip9.end===r.clip9?.end));
     const passed=choice===r.expectedChoice;
     state.checks.push({band:r.bandIdx,valid,passed});updateLapse();
     if(valid&&!passed)state.extraBands.push(r.bandIdx);
     const usable=state.checks.filter(x=>x.valid);
     state.catchPassed=usable.length?usable.every(x=>x.passed):null;
     // Contradictory repeats cancel the first observation rather than confirming it twice.
-    if(valid && !passed && choice!=='TIE' && src.prior){
-      const i=r.bandIdx;
-      state.posteriors[i]=Float64Array.from(src.prior);
-      state.posteriorStats[i]=posteriorMeanSd(state.posteriors[i]);
-      for(const obs of state.trialLog.slice(state.trialLog.findIndex(x=>x.id===src.id)+1)){
-        if(obs.bandIdx===i)updatePosterior(i,obs.gA,obs.gB,obs.choice);
-      }
-      state.deltas[i]=state.posteriorStats[i].mean;
-    }
-    state.individualSlots++;state.roundCount++;
+    if(valid&&!passed&&choice!=='TIE')cancelObservation(pos);
+    state.roundCount++;
     state.phase=afterBands();prepareRound();return;
   }
   const bandIdx = r.bandIdx;
-  const prior=Array.from(state.posteriors[bandIdx]),weak=weakBand(bandIdx);
+  const prior=Array.from(state.posteriors[bandIdx]),weak=weakBand(bandIdx,r);
+  const strength=observationStrength(bandIdx,weak),lapse=lapseRate();
   if(weak)state.weakTrials[bandIdx]++;
-  updatePosterior(bandIdx, r.gA, r.gB, choice);
-  state.trialLog.push({ ...r, choice,prior,weak,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
-  state.indivTrials++; state.individualSlots++; state.roundCount++;
+  updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
+  state.trialLog.push({ ...r, choice,prior,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
+  state.indivTrials++;  state.roundCount++;
   state.bandTrialCounts[bandIdx] = (state.bandTrialCounts[bandIdx] || 0) + 1;
   state.deltas[bandIdx] = state.posteriorStats[bandIdx].mean;
   proceedBand();

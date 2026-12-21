@@ -248,6 +248,14 @@ function ensureAudio() {
   if (audioCtx) return;
   const AC = window.AudioContext || window.webkitAudioContext;
   audioCtx = new AC();
+  audioCtx.addEventListener('statechange',()=>{
+    if(state.step===2){
+      state.dwellStartedAt=0;
+      if(audioCtx.state==='running')beginDwell();
+      else if(state.isPlaying)stopAudio();
+      updateDwellUI();
+    }
+  });
   masterGain = audioCtx.createGain(); masterGain.gain.value = volToGain(state.volume);
   analyser = audioCtx.createAnalyser(); analyser.fftSize = 128;
   busA = audioCtx.createGain(); busB = audioCtx.createGain();
@@ -414,6 +422,7 @@ function stopSource() {
 
 let playing9=null;
 function hasSignal(){
+ if(!(state.volume>0))return false;
  if(state.source!=='file'||!playing9)return true;
  const {buf,time,offset}=playing9;
  const j=Math.floor((audioCtx.currentTime-time)*buf.sampleRate)%(buf.length-Math.round(offset*buf.sampleRate))+Math.round(offset*buf.sampleRate);
@@ -426,7 +435,9 @@ function startAudio() {
   stopProbe();
   ensureAudio();
   state.gapUntil7=0;
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if(audioCtx.state!=='running'){
+    audioCtx.resume().catch(()=>showToast('Audio dijeda. Tekan Main semula.','amber'));
+  }
   stopSource();
   if (state.source === 'file' && !state.customBuffer) {
     showToast('Sila muat naik fail audio dahulu.', 'amber');
@@ -642,6 +653,12 @@ function accumulateDwell() {
 }
 function beginDwell() { if (state.step === 2 && state.isPlaying) state.dwellStartedAt = audioCtx.currentTime*1000; }
 let lastDwellUiKey = '';
+function canSubmitChoice(){
+  const ms=minimumListeningMs();
+  return state.step===2&&!!state.currentTrial&&!document.hidden&&state.volume>0&&
+    audioCtx?.state==='running'&&!state.passOrder?.length&&state.heardMsA>=ms&&
+    state.heardMsB>=ms&&(!isSensitivityTrial()||state.heardMsC>=ms);
+}
 function updateDwellUI() {
   const a=state.heardMsA>=minimumListeningMs(),b=state.heardMsB>=minimumListeningMs(), c=!isSensitivityTrial()||state.heardMsC>=minimumListeningMs();
   for(const id of ['A','B','C']){
@@ -654,13 +671,14 @@ function updateDwellUI() {
     card.style.setProperty('--heard',Math.min(100,(state['heardMs'+id]||0)*100/minimumListeningMs())+'%');
   }
   const key=`${a}${b}${c}${isSensitivityTrial()}${state.activeSide}${state.passOrder?.length}`;
-  const statusKey=key+'|'+state.isPlaying+'|'+!!state.cross;
+  const ready=canSubmitChoice();
+  const statusKey=key+'|'+state.isPlaying+'|'+!!state.cross+'|'+ready+'|'+(state.volume>0);
   if (statusKey === lastDwellUiKey) return;
   lastDwellUiKey = statusKey;
   if ($('heardMarkA')) $('heardMarkA').textContent = a ? '✓' : '';
   if ($('heardMarkB')) $('heardMarkB').textContent = b ? '✓' : '';
   $('heardMarkC').textContent=c?'✓':'';
-  const ready = a && b && c && !state.passOrder?.length;
+
   $('skip7').disabled=!ready;
   $('skip7').hidden=!!state.cross;
   $('autoToggleBtn').disabled=!ready||isSensitivityTrial();
@@ -669,7 +687,7 @@ function updateDwellUI() {
   const hint = $('dwellHintText');
   if (hint) {
     const seq=isSensitivityTrial()?['A','B','C']:['A','B'];
-    hint.textContent=ready?(isSensitivityTrial()?'Pilih yang berbeza atau dengar semula.':'Tukar A/B atau pilih bunyi kegemaran.'):!state.isPlaying?'Tekan Main untuk sambung.':seq.join(' → ')+'  ·  '+(minimumListeningMs()/1000)+' s setiap sampel';
+    hint.textContent=state.volume===0?'Volum aplikasi dimatikan. Laraskan pada tahap selesa.':ready?(isSensitivityTrial()?'Pilih yang berbeza atau dengar semula.':'Tukar A/B atau pilih bunyi kegemaran.'):!state.isPlaying?'Tekan Main untuk sambung.':seq.join(' → ')+'  ·  '+(minimumListeningMs()/1000)+' s setiap sampel';
     hint.classList.remove('hidden');
   }
   if ($('chooseABtn')) {
@@ -701,6 +719,7 @@ function syncVolume(v) {
     if(state.isPlaying)startAudio();
   }
   state.volume = v / 100;
+  if(state.step===2)updateDwellUI();
   ['setupVolSlider','popoverVolSlider'].forEach(id => { $(id).value = v; });
   $('setupVolVal').textContent = v + '%';
   $('popoverVolVal').textContent = v + '%';
