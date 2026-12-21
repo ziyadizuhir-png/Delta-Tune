@@ -1,6 +1,6 @@
 # DeltaTune v5.0 Beta 9 — pelan pembangunan
 
-Status: binaan pembangunan tersedia dalam index.html, belum dirilis. [Pratonton UI](DeltaTune_Beta8_UI_Preview.html) menggunakan DSP Beta 8. Muat turun dan buka HTML dalam pelayar. Tiada pemasangan PWA untuk pratonton ini.
+Sejarah reka bentuk Beta 9. Pratonton Beta 8 telah diarkibkan dalam sejarah Git.
 
 ## Urutan kerja dan kriteria penerimaan
 

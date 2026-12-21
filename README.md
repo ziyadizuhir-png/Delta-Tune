@@ -1,33 +1,46 @@
-# DeltaTune · v5.0 Beta 9 (pembangunan)
+# DeltaTune v5.0 Beta 9.2
 
-Untuk mencuba branch ini, jalankan `python -m http.server 8000` dan buka http://localhost:8000. GitHub Pages menggunakan main. Ujian regresi memerlukan Python, Playwright dan Chromium. Jalankan `python tests/regression.py` dari akar repo.
+Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
 
-Auto-Clip v4 memilih fokus pendek dan menyambung muzik untuk pertukaran bebas. Dalam sweep, seret slider dan tandakan T sahaja atau S, T, E mengikut frekuensi menaik. Q automatik ialah anggaran. Saringan terperinci pilihan berada dalam Ringkasan sesi. Ambang hanya indikatif dan belum disahkan secara klinikal.
+## Mula
 
-DeltaTune membantu kau mencari bunyi pilihan sendiri melalui perbandingan A/B. Gunakan beberapa IEM untuk membina satu sasaran peribadi, kemudian padankan IEM lain dengan sasaran itu.
+1. Matikan EQ lain dan tetapkan volum rendah yang selesa. Kekalkan pemasangan IEM, eartip, ANC dan volum sepanjang ujian.
+2. Pilih lagu. Masukkan nama IEM dan import respons frekuensi (FR) jika ingin membina target peribadi. Asingkan ukuran 711 daripada 5128.
+3. Mulakan saringan. Tanda puncak dengan T atau gunakan S, T dan E untuk anggaran lebar. Jangan naikkan volum apabila nada hilang. Hentikan jika tidak selesa.
+4. Dalam A/B/C, cari satu sampel berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak pasti · Langkau** jika ragu.
+5. Semak keputusan. Gunakan **Dengar Target** untuk menguji EQ. Semak preamp sebelum mengeksport.
 
-[Alamat aplikasi selepas GitHub Pages diaktifkan](https://ziyadizuhir-png.github.io/Delta-Tune/)
+## Cara membaca hasil
+
+- **Bukti tidak mencukupi** — skor bawah 55. Draf disimpan tanpa mengaktifkan EQ. Buka Sesi dan sahkan pilihan draf untuk melihat graf, menggabung atau mengeksport. Selepas muat semula, pengesahan perlu dibuat semula.
+- **Perlu semakan** — skor 55 hingga 74 atau terdapat catatan. Pratonton bermula dengan bunyi asal.
+- **Konsisten** — sekurang-kurangnya 75 tanpa amaran. Ini anggaran dalaman. Skor tidak menunjukkan peratus ketepatan pendengaran.
+
+Dua kawalan EQ sama diselitkan dalam ujian biasa. Ujian yang tamat awal mungkin mempunyai kurang kawalan. Pilihan bunyi asal, ulang dengar dan petikan bertindih tidak menurunkan skor dengan sendirinya. Jawapan setara berulang mungkin tidak cukup untuk menentukan arah EQ walaupun bunyi asal memang disukai.
+
+**Target peribadi (APRE)** menggabungkan lengkung FR dan pelarasan sesi. **Ketidakpastian anggaran (SD)** menerangkan sebaran model. **Ralat padanan (RMSE)** menunjukkan perbezaan antara lengkung sasaran dan padanan penapis. Ujian ini bukan pemeriksaan klinikal.
 
 ## Pasang pada telefon
 
-1. Buka pautan aplikasi dalam Chrome pada Android ketika ada internet. Tunggu sehingga **Sedia digunakan luar talian** muncul di bawah halaman persediaan.
-2. Tekan **Pasang aplikasi** jika tersedia, atau buka menu Chrome dan pilih **Tambah pada skrin utama**. Pada iPhone, buka dalam Safari dan pilih **Kongsi → Tambah ke Skrin Utama**.
-3. Buka ikon DeltaTune sekali ketika masih dalam talian. Selepas status sedia muncul, cuba buka semula dalam mod kapal terbang.
+Buka laman dalam Chrome Android dengan internet. Tunggu status sedia luar talian dan gunakan menu pemasangan aplikasi. Pada Safari iPhone gunakan Kongsi → Tambah ke Skrin Utama. Selepas kemas kini, tutup semua tab dan buka semula.
 
-## Ujian pertama
+## Ujian pembangun
 
-- Mula dengan volum rendah yang selesa. Matikan EQ lain dan kekalkan kedudukan IEM, eartip, ANC serta volum sepanjang sesi.
-- Pilih sumber audio. Masukkan nama IEM dan fail respons frekuensi (FR) yang sepadan untuk membina sasaran rentas IEM. Gunakan data daripada sistem pengukuran yang sama. Asingkan 711 dan B&K 5128.
-1. Pilih lagu yang biasa didengar. Tunggu Auto-Clip siap dan masukkan FR jika mahu membina target rentas IEM.
-2. Tekan **Mula saringan · 20 saat**. Kekalkan volum rendah, jangan naikkan volum apabila nada hilang. Tandakan maksimum dua kawasan yang terasa menonjol secara mendadak. Jika tiada tanda, pilih **Teruskan tanpa notch** selepas sweep.
-3. Jika ada tanda, pasang semula IEM. Laraskan lokasi dan dengar tiga nada. Tekan **Tengah lebih kuat** hanya jika nada tengah jelas lebih kuat daripada kedua-dua jirannya. Potongan bermula pada −2 dB dan boleh dilaras sehingga −6 dB. Q 3, 5 atau 8 ialah pilihan lebar anggaran. Ini bukan ukuran akustik telinga. Tanda bertindih boleh digabungkan. Jika ragu, abaikan tanda.
-4. Dengan fail muzik, dengar A dan B. Satu petikan asal dan satu lagi dengan semua potongan calon. Hanya pilihan yang memihak kepada pembetulan mengaktifkan notch. Setara atau tidak pasti mengekalkan asal. Sumber tanpa fail muzik hanya menggunakan sweep sebagai saringan.
-5. Semasa ujian utama, tunggu semua sampel selesai sebelum bertukar bebas. Dalam A/B/C pilih yang berlainan. Dalam A/B pilih yang lebih sedap. **Sama suka** untuk dua pilihan sama disukai. **Tak pasti · Langkau** tidak mengemas kini preference. Selepas dua kali tidak pasti bagi jalur adaptive yang sama, app beralih ke jalur lain.
-6. Semakan akhir membandingkan profil sesi termasuk notch dengan bunyi asal. Petikan berbeza diutamakan apabila tersedia. Untuk menilai penapis selepas fitting, pilih **Uji EQ secara buta** dalam AutoEQ. Tiga undian tidak mengubah target. Ujian menggunakan kadar sampel pelayar. Pembundaran eksport dan DSP pemain luar boleh menghasilkan perbezaan kecil.
-7. Notch sesi khusus IEM disimpan berasingan daripada CSV target. Notch menambah bilangan penapis PEQ. Semak had pemain sebelum eksport.
+Jalankan dari akar repositori dengan Python, Playwright dan Chromium. Tetapkan pemboleh ubah persekitaran CHROMIUM jika menggunakan binari tersendiri.
 
-- Selepas ujian, semak hasil dan simpan sesi. Ulang dengan IEM lain. Sebelum menggunakan EQ baharu, semak FR IEM destinasi dan nilai preamp.
-- Ujian ini menganggar pilihan bunyi pada keadaan pendengaran semasa. Ia tidak mengukur HRTF sebenar atau mendiagnosis pendengaran. Berhenti jika rasa tidak selesa.
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/regression.py
+python tests/vocal.py
+python tests/engine.py 200
+python tests/quality.py
+python tests/offline.py
+```
+
+Simulasi enjin memintas masa audio dan menggunakan benih rawak 109 secara lalai. Tukar melalui SEED. Output mengikut turutan ialah bilangan draf, jumlah sesi, pusingan maksimum, purata kawalan, ralat mutlak purata dalam dB, bilangan skor sekurang-kurangnya 75 dan bilangan pratonton EQ aktif. Ralat pilihan hanya bermakna bagi simulasi dengan sasaran diketahui.
+
+Fail JS dimuat mengikut turutan dalam index.html dan berkongsi skop skrip klasik. Kekalkan turutan ini. CSS asas sudah dikompilasi. Letak gaya baharu dalam css/interface.css. Senaraikan setiap aset baharu dalam sw.js. Tiada langkah binaan diperlukan.
 
 ## Data dan sandaran
 
@@ -37,7 +50,7 @@ Sesi disimpan dalam storan pelayar dan boleh hilang jika data laman dipadam. Fai
 
 ## Penerbitan GitHub Pages
 
-Letakkan index.html, manifest.webmanifest, sw.js, empat fail ikon PNG dan dokumen repo di akar branch main. Di **Settings → Pages**, pilih **Deploy from a branch → main → /(root) → Save**. Tiada proses binaan atau pemasangan npm diperlukan.
+Letakkan index.html, manifest.webmanifest, sw.js, folder js dan css, empat fail ikon PNG dan dokumen repo di akar branch main. Di **Settings → Pages**, pilih **Deploy from a branch → main → /(root) → Save**. Tiada proses binaan atau pemasangan npm diperlukan.
 
 Untuk ujian tempatan, jalankan `python -m http.server 8000` dalam folder ini dan buka http://localhost:8000/. Membuka fail terus melalui file:// tidak mengaktifkan service worker.
 

@@ -1,0 +1,41 @@
+// ---------- Init ----------
+const reviewBox=uiElement('div','reviewBox');sections[0].prepend(reviewBox);
+function renderReview(){
+ const chosen=getPersonalTargetSessions();
+ const reports=chosen.map(x=>x.review).filter(x=>x&&Array.isArray(x.flags));
+ reviewBox.replaceChildren();reviewBox.hidden=!reports.length;if(!reports.length)return;
+ const flags=[...new Set(reports.flatMap(x=>x.flags))];
+ reviewBox.classList.toggle('warn',chosen.some(needsReview));
+ const title=chosen.some(isDraft)?'Bukti tidak mencukupi · Draf':chosen.some(needsReview)?'Perlu semakan':flags.length?'Catatan sesi':reports.some(x=>x.refined)?'Semakan tambahan':'Semakan selesai';
+ reviewBox.append(uiElement('strong','',title));
+ if(reports.length===1){
+   const d=reports[0],outcome=({stock:'Asal dipilih',target:'EQ dipilih',tie:'Setara',unknown:'Tak dapat bezakan'})[d.validation]||'Belum disahkan';
+   reviewBox.append(uiElement('p','',(d.refined?'Halus lagi':d.passed+'/'+d.valid+' ulangan sepadan')+' · '+outcome));
+ }else reviewBox.append(uiElement('p','',reports.length+' sesi disemak'));
+ if(flags.length)reviewBox.append(uiElement('p','',flags.join('. ')+'.'));
+ const info=fold('Butiran semakan',uiElement('p','','Semakan akhir membandingkan profil pilihan dengan bunyi asal. Ia tidak mengesahkan target gabungan atau EQ untuk IEM lain.'));
+ for(const d of reports)info.lastChild.append(uiElement('p','',d.n+' pilihan · '+d.weak+' klip lemah · '+d.replayed+' ulang dengar · '+d.hits+'/'+d.probes+' saringan 3 dB betul'));
+ for(const session of chosen){
+   const d=session.review;if(!d)continue;
+   const c=session.confidence;
+   if(c)info.lastChild.append(uiElement('p','',session.name+' · Ketidakpastian anggaran '+c.sd.toFixed(2)+' dB'+(Number.isFinite(c.reliability)?' · Konsistensi '+c.reliability+'/100 · Kekuatan anggaran '+c.estimate+'/100':'')));
+   const desc=d.detailCount?(d.detail?'Pelarasan treble dipilih':'Treble asas dikekalkan'):'Tiada ujian treble tambahan';
+   info.lastChild.append(uiElement('p','',session.name+' · '+desc+' · Kawalan EQ sama '+(Array.isArray(d.controls)?d.controls.filter(Boolean).length+'/'+d.controls.length+' sepadan, '+d.controls.filter(x=>x===null).length+' dilangkau':d.control==null?'tidak diuji':d.control?'sepadan':'tidak sepadan')));
+   if(session.fine?.some(v=>v))info.lastChild.append(uiElement('p','',DETAIL.map((b,i)=>b.freq+' Hz '+fineOf(session)[i].toFixed(2)+' dB').join(' · ')));
+ }
+ reviewBox.append(info);
+}
+const passLabel=uiElement('label','passLabel');
+
+passLabel.textContent='Dengar semua sampel, kemudian tukar bebas.';
+launch.prepend(uiElement('p','fineprint','Dalam A/B, sesetengah sampel sama. Pilih “Sama suka” jika tiada pilihan. Jika ragu, langkau.'));
+options.lastElementChild.prepend(passLabel);
+loadSessions();
+loadNotches();
+loadUiSettings();state.guided=true;
+loadExternalTarget();
+updateProbeUI();
+renderNotchList();
+selectSource(state.source);
+setAutoBtn(false); setAutoLevelBtn(); updateAudioUI();
+goToStep(1);
