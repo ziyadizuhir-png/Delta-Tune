@@ -356,7 +356,13 @@ function checkPeak(done,allowCut=true,previous=[],previousChecks=[]){
    halt();if(!canCut)return decide([]);
    page('Semak kedudukan IEM','Pasang semula IEM dengan kedap yang sama.');button('pkContinue','Dengar semula',review,true)
   },true);
-  const next=button('pkNext',old.length?'Semak notch asal':canCut?'Tiada peak · Teruskan':'Teruskan',()=>decide([]));
+  const next=button('pkNext',old.length?'Semak notch asal':canCut?'Tiada peak · Teruskan':'Teruskan',()=>{
+    if(marks.length||Object.keys(draft).length){
+      halt();
+      if(!confirm('Buang semua tanda baharu dan teruskan tanpa menyemaknya?'))return;
+    }
+    decide([]);
+  });
   panel.append(latency);next.disabled=true;
   for(const id of ['pkPlay','pkMinus','pkPlus'])$(id).addEventListener('click',()=>next.disabled=false);
   slider.addEventListener('input',()=>next.disabled=false);display();

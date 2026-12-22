@@ -163,7 +163,9 @@ with sync_playwright() as w:
       pkPlus.click();pkT.click();hide();
       check(pkT.textContent.includes('1050'),'draft retained');
       pkMark.click();hide();check(pkFreq.textContent.includes('1/2'),'mark retained');
-      pkNext.click();pkRemove.click();check(n===1&&!state.runPeak.length,'remove');
+      let prompts=0;window.confirm=()=>++prompts===2;
+      pkNext.click();check(prompts===1&&n===0&&pkFreq.textContent.includes('1/2')&&!pkReview.disabled,'cancel preserves mark');
+      pkNext.click();check(prompts===2,'explicit discard');pkRemove.click();check(n===1&&!state.runPeak.length,'remove');
       check(peakLimit(24000)*2**(1/6)<12000&&peakLimit(44100)===12000,'Nyquist');
       checkPeak(()=>n++);pkPlay.click();pkCancel.click();hide();check(n===1&&!peakCheck.open,'cleanup');
     """)
