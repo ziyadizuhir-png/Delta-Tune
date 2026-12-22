@@ -16,7 +16,12 @@ with sync_playwright() as w:
  state.trialLog=Array.from({length:18},(_,i)=>({choice:i%2?'A':'B',context:stimulusKey()}));
  state.checks=[{valid:true,passed:true},{valid:true,passed:true}];
  state.finalVote='target';recordControl(true);recordControl(false);
- const score=()=>calcConfidenceScore().quality,q=score();
+ const score=()=>calcConfidenceScore().quality;
+ check(score()<=54,'unresolved mismatch must remain a draft');
+ recordControl(true);
+ check(score()<=54,'extra repeat still pending');
+ state.checks.push({valid:true,passed:true});
+ const q=score();
  check(q>=75,'single control');
  state.sensitivityV5=BANDS.map((_,band)=>({gain:3,correct:false,band}));
  check(score()===q&&observationStrength(0,false)===1,'ABC isolated from preference');
@@ -30,7 +35,8 @@ with sync_playwright() as w:
  state.controls=[true,true];check(score()>=75,'no penalty from prediction alone');
  state.trialLog.forEach(x=>delete x.prediction);
  state.controls=[false,false];check(score()<55,'double failure');
- state.controls=[null,true];check(score()>=75,'skip');
+ state.controls=[null,true];check(score()<=54,'unresolved skip must remain a draft');
+ recordControl(true);check(score()>=75,'skip');
  state.controls=[false,false];state.deltas=[3,-2,1,2,-3,2];state.runName='Draft';state.runPeak=[];state.runRig='5128';
  state.runFr=LOG_FREQS.map(()=>0);finishTest();
  check(!getSelectedSessions().length&&!transferSources().length&&buildExportText()===''&&getActiveEqFilters().length===0,'draft gate');

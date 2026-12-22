@@ -99,3 +99,9 @@ renderNotchList();
 selectSource(state.source);
 setAutoBtn(false); setAutoLevelBtn(); updateAudioUI();
 goToStep(1);
+
+const talaLink = document.createElement('a');
+talaLink.href = 'tala.html';
+talaLink.className = 'talaLink';
+talaLink.textContent = 'Buka Tala Target 3.1 · Uji IEM →';
+uiHome.append(talaLink);

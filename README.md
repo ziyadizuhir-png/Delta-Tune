@@ -146,3 +146,41 @@ Taburan bersama menggunakan 6,000 sampel tetap dengan pemberat yang dinormalkan 
 Pemilihan mengira maklumat bersama I(sampel, jawapan) bagi pasangan satu jalur. Untuk mengurangkan pengiraan, pemilihan mengumpulkan beza RMS kepada langkah 0.001 dB. Kemas kini undi menggunakan beza tanpa pembundaran tersebut. Liputan minimum, mutu petikan, soalan kawalan dan pengendalian langkau masih diambil kira. Sampel dan lengkung disimpan dalam memori sahaja. Anggaran boleh kehilangan kepelbagaian apabila pemberat tertumpu pada sedikit sampel.
 
 Jalankan `python tests/listeners.py` dengan Playwright Chromium. Setiap senario menggunakan 48 pendengar sintetik dengan dua ulangan berseed tetap. Lajur mengikut turutan ialah model, senario, ralat mutlak purata terhadap sasaran asal (dB), purata pusingan, beza mutlak purata antara ulangan (dB), jumlah draf dan jumlah pelanggaran syarat satu jalur dalam eksperimen. Semua hasil termasuk draf dikira. Simulasi menggunakan laluan pink noise tanpa memainkan audio.
+
+## Tala Target 3.1 · Mula di sini
+
+[Buka Tala Target](./tala.html) atau pilih **Buka Tala Target 3.1 · Uji IEM** pada skrin Sedia. Hos folder ini melalui HTTPS atau localhost (contohnya `python -m http.server 8000` dan buka `http://localhost:8000/tala.html`). Modul pelayar memerlukan HTTP ketika pemasangan pertama. Selepas cache siap, aplikasi boleh digunakan tanpa internet.
+
+1. Ruang baharu bermula dengan B&K 5128. Ketik **Truthear PURE**, **Moondrop Pudding** atau **7Hz Zero 2** untuk terus menguji. Ketiga-tiga ukuran UsyTrace dibekalkan oleh pemilik projek. Gunakan **Tambah ukuran IEM** untuk model lain. Ukuran yang sepadan dalam ruang lama dikekalkan.
+   - Rujukan lalai ialah Headphones.com IEM DF untuk 5128 dan ∆ Headphones.com IEM DF untuk 711. Kedua-duanya sudah mengandungi tilt −0.8 dB/oktaf dan bas +3 dB pada 105 Hz. Pelaras baharu bermula pada sifar. JM-1 dan rujukan sendiri masih boleh dipilih.
+   - Menukar alat ukur membuka ruang berasingan. Sesi, draf dan versi bagi kedua-dua alat ukur disertakan dalam sandaran. Ruang 711 bermula dengan contoh DEMO sahaja. Ukuran 5128 tidak digunakan dalam ruang 711.
+2. Pilih IEM. Gunakan aras telefon rendah dan lagu rujukan yang sama. Dengar A dan B, kemudian pilih satu atau Sama. Sepuluh keputusan memberi titik mula untuk lima pelaras. Kuiz boleh dilangkau.
+3. Tekan lama dan seret graf untuk mendengar zon selama lapan saat. Ketik Aktifkan penapis manual untuk melaras zon itu. Simpan setiap ujian, kemudian muat turun sandaran JSON daripada tab IEM.
+4. Data Tala dalam IndexedDB berasingan daripada sesi DeltaTune. Fail audio tidak disimpan. Tunggu mesej pilihan disimpan sebelum menutup tab. Pulihkan sandaran Tala pada skrin IEM. Gunakan DeltaTune asal untuk sandaran lama.
+
+### Sahkan pilihan
+
+- Untuk lagu sendiri, pilih bahagian lagu atau cuba Auto-Clip 15 saat. Ia mencari petikan yang meliputi beberapa jalur bunyi. Ia tidak mengenal pasti penyanyi. Pilih semula fail selepas membuka semula aplikasi.
+- Padanan awal menggunakan enam penapis asas dan sehingga empat pembetulan tambahan di bawah atau pada 4 kHz. Kuiz boleh menawarkan sehingga empat soalan tambahan apabila jawapan bercanggah.
+- **Sahkan pilihan** menjalankan enam perbandingan buta. Tunggu tanda ✓ pada setiap sisi (sekurang-kurangnya satu saat isyarat dikesan). Pelayar tidak dapat memastikan bunyi sampai ke telinga. Pilih **Sama** jika tiada beza.
+- Dua pasangan mempunyai bunyi yang sama. Sekurang-kurangnya satu perlu dijawab Sama. Empat lagi mengulang perbandingan dengan sisi terbalik. Pilihan sendiri perlu menang sekurang-kurangnya tiga kali tanpa kalah. Jika pilihan sudah sama dengan rujukan, semakan menggunakan bunyi asal sekali lagi. Ini syarat semakan aplikasi dan belum ditentukur pada pendengar sebenar.
+- **Simpan draf sahaja** mengekalkan rekod tanpa memasukkannya dalam sasaran. Sesi lama masih boleh dibuka dan versi tersimpan kekal. Uji semula rekod yang belum disahkan untuk menyumbang kepada pengiraan baharu.
+- Selepas dua IEM disahkan, pilih IEM ketiga dalam **Target** dan tekan **Uji sasaran pada IEM ini**. Ujian membandingkan bunyi asal, rujukan dan sasaran yang dikira tanpa IEM tersebut. Jawapan tidak mengubah sasaran.
+
+## Sweep dan sejarah
+
+- **Ujian** — Buka Catatan dan masukkan jenis getah telinga sebelum menanda puncak. Tukar jenis getah untuk menyahaktifkan potongan yang tidak sepadan.
+- **Sweep** — Rendahkan aras telefon dahulu. Pilih dua belah, kiri atau kanan. Sapu bermula pada 500 Hz. Ketik **Ada puncak!** untuk mengulang kawasan itu. Tandakan Mula, Puncak dan Tamat dari rendah ke tinggi. Dengar tiga nada pada A dan B sebelum memilih potongan. Kembali ke Ujian untuk membandingkan muzik dengan dan tanpa potongan. Aras digital tidak mengukur aras bunyi di telinga.
+- **Sejarah** — Selepas menyimpan, tanda puncak kekal dalam rekod asal. Uji semula pada hari lain untuk menilai konsistensi. Pilih Cabang baharu pada mana-mana rekod atau sambung daripada hujung cabang. Pelarasan dan jawapan kuiz disalin. Puncak perlu ditanda semula. Tekan Tiada puncak jika saluran itu telah disemak.
+- **Banding** — Pilih dua rekod IEM yang sama dalam Sejarah. Graf menunjukkan purata respons penapis kiri dan kanan dalam dB. Main balik menggunakan kedua-dua saluran secara berasingan. Ujian ABX mengira kebarangkalian mendapat sekurang-kurangnya skor tersebut melalui tekaan rawak. Keputusannya tidak melatih model.
+- Tanda berulang dalam jarak 1/6 oktaf digunakan untuk semakan. Calon kepekaan memerlukan tiga IEM sebenar dengan saluran yang sama. Ini hanya petunjuk dan tidak dimasukkan ke dalam sasaran peribadi.
+
+## Sasaran dan eksport
+
+**Target** menggabungkan dua atau lebih IEM daripada alat ukur sama. Tiada had bilangan IEM dalam aplikasi. Storan peranti dan memori pelayar masih terhad.
+
+1. Pilih **Belajar** ketika menambah IEM. Satu IEM menghasilkan draf v0.1. Dua IEM dengan pilihan disahkan mengaktifkan v1.0, AutoEQ dan eksport. Contoh DEMO tidak menyumbang. Ruang kerja lama yang sudah digunakan mengekalkan rujukan asal. Pilih Headphones.com di tab IEM jika mahu beralih. Semak pelarasan draf lama dan sifarkan imbangan dan bas tambahan jika perlu. Sesi tersimpan dan versi sasaran kekal.
+2. Dalam **Pilih IEM dan ujian**, pilih cabang dan rekod untuk setiap IEM. Median diambil pada setiap frekuensi. Pilihan lain ialah ujian terkini atau sematan terkini antara rekod yang digunakan. Setiap IEM menyumbang satu lengkung dengan berat sama. Potongan puncak saluran tidak termasuk dalam purata. Zon selesa ialah julat minimum hingga maksimum. Beza dan variasi ulangan ialah sisihan RMS dalam dB pada grid logaritma, tanpa skor keyakinan rekaan.
+3. Semak perubahan bas, suara dan nada tinggi sebelum menggabungkan ujian. Menyimpan pada cabang sahaja mengecualikan rekod itu. **Versi aktif** memulihkan lengkung, julat dan normalisasi yang dibekukan. Pilihan untuk pengiraan seterusnya kekal berasingan. Sandaran Tala menyertakan versi dan tetapan.
+4. Pilih **Gunakan sahaja** untuk IEM baharu yang tidak perlu menyumbang. Pilih IEM itu sebagai destinasi AutoEQ, kira dan dengar. Penapis disesuaikan untuk kadar sampel eksport. Main balik menggunakan kadar peranti. Graf stereo memaparkan purata dua saluran dalam dB. Ralat dipaparkan sebelum potongan sweep tambahan.
+5. Eksport CSV atau Equalizer APO. Penapis kiri dan kanan berbeza memerlukan APO. Wavelet perlu contoh GraphicEQ pengguna (127 titik menaik dari 20 hingga 19871 Hz). Semua 127 frekuensi dibandingkan dengan grid daripada fail GraphicEQ AutoEq. Poweramp perlu contoh JSON parametrik dan pengesahan kod secara manual. Uji dahulu pada pemain sebenar. Contoh pemain diproses pada peranti.
