@@ -22,11 +22,16 @@ function renderReview(){
      if([pair?.first,pair?.second,pair?.frequency].every(Number.isFinite))
        info.lastChild.append(uiElement('p','',session.name+' · Peak '+pair.first+' / '+pair.second+' Hz · Disimpan '+pair.frequency+' Hz'));
    }
+   if(session.learning&&finiteArr(session.mix?.positions,5)){
+     const l=session.learning;
+     reviewBox.append(uiElement('p','',(Array.isArray(session.mix.touched)?session.mix.touched.filter(Boolean).length:0)+' / 5 slider · '+(l.groups?l.groups+' FR terdahulu':'Tanpa sejarah')+(l.independentTrack?' · Lagu semakan berasingan':'')));
+     info.lastChild.append(uiElement('p','',session.name+' · '+(learningPool([session],session.measurementRig).length?'Layak untuk pembelajaran.':'Tidak digunakan untuk ramalan seterusnya.')));
+   }
    if(finiteArr(session.mix?.positions,3)){
      reviewBox.append(uiElement('p','','Slider asal · '+session.mix.positions.map((x,i)=>['Tilt','Bass','Sub-bass'][i]+' '+(100-x)+'% A / '+x+'% B').join(' · ')));
      info.lastChild.append(uiElement('p','','Skor merujuk kepada empat jalur automatik sahaja.'));
    }
-   if(session.testEngine==='guided-6b1'&&session.bandTrialCounts){
+   if(['learn-1','guided-6b1'].includes(session.testEngine)&&session.bandTrialCounts){
      const thin=BANDS.filter((b,i)=>session.bandTrialCounts[i]<2);
      if(thin.length)reviewBox.append(uiElement('p','','Pelarasan terhad · '+thin.map(b=>b.name).join(', ')));
    }

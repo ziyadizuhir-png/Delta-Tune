@@ -436,6 +436,7 @@ async function analyzeClipsLocal(buffer, onProgress = () => {}, isStale = () => 
 const loopCache = new Map();
 const MAX_LOOP_CACHE = 5;
 function getLoopBuffer(clip) {
+  if(clip.extra)return extraTrack()?.buf;
   const buf = state.customBuffer; if (!buf || !audioCtx) return null;
   const key = clip.start.toFixed(3) + '_' + clip.end.toFixed(3);
   if (loopCache.has(key)) { const cached = loopCache.get(key); loopCache.delete(key); loopCache.set(key, cached); return cached; }
@@ -498,9 +499,10 @@ function buildAnalyticSourceSpecs() {
 
 // Fixed: matches getDesiredFileClip() including Macro Bass (macroIdx === 1)
 function currentSpecWeights() {
+  if(extraTrack())return extraTrack().spec;
   if (state.source === 'file') {
     if (state.autoClip && state.clipSpec) {
-      if(state.step===2&&state.phase==="mix"&&state.currentTrial.clipBand>=0)return state.clipSpec.band[state.currentTrial.clipBand]||state.songSpecWeights;
+      if(state.step===2&&state.phase==="mix"&&state.currentTrial?.clipBand>=0)return state.clipSpec.band[state.currentTrial.clipBand]||state.songSpecWeights;
       if (state.step === 1 && state.previewBandIdx !== null) return state.clipSpec.band[state.previewBandIdx] || state.songSpecWeights;
       if (state.step === 2 && state.phase === 'macro' && state.currentTrial && state.currentTrial.macroIdx === 1) return state.clipSpec.band[1] || state.songSpecWeights;
       if (state.step === 2 && (['band','catch','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) return state.clipSpec.band[state.currentTrial.bandIdx] || state.songSpecWeights;
@@ -584,6 +586,11 @@ function overlapSeconds(x){
  return Math.max(0,...(state.used9||[]).map(y=>Math.max(0,Math.min(x.end,y.end)-Math.max(x.start,y.start))));
 }
 function getDesiredFileClip(){
+ const extra=extraTrack();
+ if(extra){
+   const r=state.currentTrial;
+   return r.clip9={extra:true,key:'extra-'+r.id+'-'+r.clipBand,start:0,end:extra.buf.duration};
+ }
  const c=baseClip();if(!c||state.step!==2||!state.currentTrial)return c;
  const r=state.currentTrial,buf=state.customBuffer,d=buf.duration;
  const key=[state.trackSerial,c.key,state.autoClip].join('/');
@@ -624,7 +631,7 @@ function baseClip() {
     const c = state.bandClips[state.previewBandIdx]; return { key:ck(c), start:c.start, end:c.end };
   }
   if(state.step===2&&state.phase==='mix'&&state.autoClip&&state.bandClips){
-    const c=state.bandClips[state.currentTrial.clipBand];
+    const c=state.bandClips[state.currentTrial?.clipBand];
     if(c)return {key:ck(c),start:c.start,end:c.end};
   }
   if (!state.autoClip || !state.bandClips) return { key:'full', start:0, end:state.customBuffer.duration };

@@ -459,7 +459,7 @@ function startAudio() {
     if(state.step===2)applyCurrentEQ();
     const clip = getDesiredFileClip();
     const s = audioCtx.createBufferSource();
-    const lb = clip.key === 'full'||(!state.autoClip&&state.step===2) ? null : getLoopBuffer(clip);
+    const lb = clip.extra ? extraTrack().buf : clip.key === 'full'||(!state.autoClip&&state.step===2) ? null : getLoopBuffer(clip);
     s.loop = true;
     if (lb) { s.buffer = lb; s.connect(sourceBus); s.start(0); }
     else { s.buffer = state.customBuffer; s.loopStart = clip.start; s.loopEnd = clip.end; s.connect(sourceBus); s.start(0, clip.start); }
@@ -548,7 +548,7 @@ function matchExcerpt(fa,fb,sr){
    if(result)trialLevels.set(r,{...result,key:'pink'+sr});
    return result;
  }
- if(!r||state.step!==2||!state.autoLevel||state.source!=='file'||!state.customBuffer||state.guided===false)return null;
+ if(!r||state.step!==2||!state.autoLevel||state.source!=='file'||!state.customBuffer||(state.guided===false&&!extraTrack()))return null;
  const clip=getDesiredFileClip(),key=state.trackSerial+'|'+clip.key+'|'+sr;
  const cached=trialLevels.get(r);if(cached?.key===key)return cached;
  const buf=state.autoClip?getLoopBuffer(clip):getLoopBuffer({...clip,end:Math.min(clip.end,clip.start+7)});

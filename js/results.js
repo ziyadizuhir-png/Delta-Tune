@@ -9,7 +9,7 @@ function updateRoundUI() {
   const mixing=state.phase==='mix'&&!state.cross;
   arena.classList.toggle('mixing',mixing);
   $('mixPanel').hidden=!mixing;
-  if(mixing){renderMix();return}
+  if(mixing){if(state.currentTrial)renderMix();return}
   const r = state.currentTrial, badge = $('bandHintBadge');
   const final=r?.phase==='validate'||!!state.cross;
   $('finishEarlyBtn').textContent=state.cross?'Keluar':'Tamat awal';
@@ -227,6 +227,7 @@ function inspectGraph(clientX) {
 }
 
 function renderSessionsPanel(skipList = false) {
+  renderMasterOptions();
   const list = $('sessionsListContainer'), sel = getSelectedSessions();
   $('selectedSessionsBadge').textContent = `${sel.length} dipilih`;
   const frCount = sel.filter(s => s.frCurve).length;
@@ -295,6 +296,7 @@ function renderSessionsPanel(skipList = false) {
           </label>
           ${badge}
         </div>
+        ${(s.excludeLearning||learningPool([s],s.measurementRig).length)?`<label class="fineprint"><input type="checkbox" data-learn-id="${esc(s.id)}" ${s.excludeLearning?'':'checked'}> Guna untuk pembelajaran</label>`:''}
         ${recoveryBand(s)>=0?'<button class="recover6" data-recover="'+esc(s.id)+'">Pulihkan · '+BANDS[recoveryBand(s)].name+' →</button>':''}
         ${s.frCurve?`<label class="text-xs text-dt-muted">Rig FR <select data-session-rig="${esc(s.id)}" class="bg-dt-card text-white rounded-lg px-2 py-2">${['unknown','711','5128','other'].map(k=>`<option value="${k}" ${k===(s.measurementRig||'unknown')?'selected':''}>${({unknown:'Sahkan rig',other:'Lain-lain'})[k]||k}</option>`).join('')}</select></label>`:''}
         <div class="flex items-center gap-2 pt-2 border-t border-dt-border/60 text-[11px]">
@@ -311,6 +313,10 @@ function renderSessionsPanel(skipList = false) {
       if(id===state.lastSavedSessionId)el.disabled=true;
     }
   }
+  list.querySelectorAll('[data-learn-id]').forEach(el=>el.onchange=()=>{
+    const s=state.sessions.find(x=>x.id===el.dataset.learnId);
+    if(s){s.excludeLearning=!el.checked;persistSessions();renderResults()}
+  });
   list.querySelectorAll('[data-session-rig]').forEach(el=>el.onchange=()=>{
     const session=state.sessions.find(s=>s.id===el.dataset.sessionRig);
     if(!session)return;

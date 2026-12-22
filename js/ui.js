@@ -96,7 +96,7 @@ function startMeters() {
       if(state.source==='file'&&state.currentTrial?.clip9&&playing9){
        const clip=state.currentTrial.clip9,len=clip.end-clip.start;
        const elapsed=Math.floor((audioCtx.currentTime-playing9.time)%len);
-       const label='Auto-Clip · '+fmtTime(clip.start)+' · '+fmtTime(elapsed)+' / '+fmtTime(len)+(state.currentTrial.overlap9?' · petikan dikongsi':weakBand(state.currentTrial.bandIdx,state.currentTrial)?' · bukti terhad':'');
+       const label=(clip.extra?'Lagu lain · ':'Auto-Clip · ')+fmtTime(clip.start)+' · '+fmtTime(elapsed)+' / '+fmtTime(len)+(state.currentTrial.overlap9?' · petikan dikongsi':weakBand(state.currentTrial.bandIdx,state.currentTrial)?' · bukti terhad':'');
        if($('activeClipBadge').textContent!==label)$('activeClipBadge').textContent=label;
       }
     }
@@ -196,6 +196,7 @@ async function handleAudioFile(file) {
   if (!file) return;
   const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(file.name);
   if (!isAudio) { showToast('Sila pilih fail audio.', 'amber'); return; }
+  clearExtraTracks();state.mainFileKey=trackKey(file);
   cancelClipAnalysis?.();
   const token = ++analysisToken;state.analyzing=true;refreshSetup();
   if(state.isPlaying)stopAudio();state.customBuffer=null;state.bandClips=null;state.qualityGrid=null;
@@ -603,7 +604,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 3</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 4</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -638,7 +639,8 @@ uploadLabel.tabIndex=0;uploadLabel.setAttribute('role','button');
 uploadLabel.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();$('fileInput').click()}};
 function refreshSetup(){
  sourceOptions.firstChild.textContent='Sumber · '+({file:'Lagu sendiri',pink:'Pink noise',beat:'Rentak',synth:'Kord'})[state.source];
- const file=state.source==='file',busy=file&&state.analyzing,missing=file&&!state.customBuffer;
+ if($('extraBox'))$('extraBox').hidden=state.source!=='file';
+ const file=state.source==='file',busy=file&&(state.analyzing||state.loadingExtra),missing=file&&!state.customBuffer;
  $('startTestBtn').disabled=!!(busy||missing);
  $('startTestBtn').firstElementChild.textContent=busy?'Menganalisis lagu…':missing?'Pilih fail lagu dahulu':state.testActive?'Ujian baharu':'Semak peak · 20 saat';
  $('startTestBtn').lastElementChild.hidden=!!(busy||missing);
@@ -785,6 +787,36 @@ sessionHeading.querySelector('h3 span').textContent='Sesi IEM';
 const files=fold('Simpan & pindah sesi',sessionHeading.lastElementChild);
 sessions.replaceChildren(sessionHeading,combine,warning,list,files,replaceFile,fold('Kaedah pengiraan',method));
 sections[1].append(sessions);
+const masterOptions=uiElement('div','learnTools');
+masterOptions.id='masterOptions';
+sections[1].prepend(masterOptions);
+function renderMasterOptions(){
+ masterOptions.replaceChildren();
+ for(const rig of ['5128','711']){
+   const pool=learningPool(state.sessions,rig);
+   if(!pool.length)continue;
+   const btn=uiElement('button','jump','Gabung sesi layak · '+rig+' · '+pool.length+' sesi');
+   btn.onclick=()=>{
+     state.combineMode='target';state.selectedSessionIds=pool.map(x=>x.id);
+     state.targetIemId=pool[0].id;state.pendingDraft=null;
+     document.querySelectorAll('.combine-mode-btn').forEach(el=>el.classList.toggle('on',el.dataset.combine==='target'));
+     invalidatePeqCache();renderResults();showPane(0,true);
+   };
+   masterOptions.append(btn);
+   if(frGroups(pool).length>1){
+     const test=uiElement('button','','Semak ramalan · '+rig);
+     test.onclick=()=>{
+       const result=predictionCheck(pool,rig);
+       if(!result)return;
+       const note=uiElement('small','',result.groups+' FR · Ralat purata tanpa EQ '+result.flat.toFixed(2)+' dB, dengan ramalan '+result.learned.toFixed(2)+' dB. Setiap FR diketepikan bergilir. 30 Hz–10 kHz, rujukan 1 kHz. Anggaran daripada sesi tersimpan.');
+       test.replaceWith(note);
+     };
+     masterOptions.append(test);
+   }
+ }
+ masterOptions.hidden=!masterOptions.childElementCount;
+}
+
 const link=uiElement('button','jump','Pilih sesi sumber  →');link.onclick=()=>showPane(1,true);
 const eqCard=uiElement('div','eqCard');eqCard.append(link,other,destination);
 sections[2].append(eqCard,treble);
@@ -958,31 +990,44 @@ const mixMode=uiElement('label','mixMode');
 mixMode.innerHTML='<input id="manualMix" type="checkbox"><span>Slider A/B<small>Laras sendiri tilt, bass dan sub-bass selepas ujian empat jalur.</small></span>';
 src.after(mixMode);
 $('manualMix').onchange=()=>{hero.querySelector('p').textContent=$('manualMix').checked?'4 jalur automatik · 3 slider · Sehingga 22 pusingan':'4–5 min · Sehingga 28 pusingan'};
+const learnModeBox=uiElement('label','mixMode');
+learnModeBox.innerHTML='<input id="learnMode" type="checkbox"><span>Test & Learn<small>5 slider dahulu, kemudian ujian buta. Import FR untuk belajar merentas IEM.</small></span>';
+const learnTools=uiElement('div','learnTools');
+learnTools.hidden=true;
+learnTools.innerHTML='<label><input type="checkbox" id="useHistory" checked> Guna sejarah sesi yang layak</label><small>FR 711 dan 5128 diasingkan. Matikan untuk sesi bebas.</small><div id="extraBox"><label>Lagu tambahan · pilihan<input type="file" accept="audio/*,.flac" multiple id="extraFiles"></label><small id="extraNote">Pilih sehingga 3 fail. Lagu terakhir dikhaskan untuk semakan akhir.</small><button id="clearTracks" hidden>Buang lagu tambahan</button></div>';
+mixMode.before(learnModeBox,learnTools);
+$('learnMode').onchange=()=>{
+ const enabled=$('learnMode').checked;
+ learnTools.hidden=!enabled;mixMode.hidden=enabled;
+ if(enabled)$('manualMix').checked=false;
+ hero.querySelector('p').textContent=enabled?'5 slider · 6 jalur · Sehingga 26 pusingan':'4–5 min · Sehingga 28 pusingan';
+ refreshSetup();
+};
 const mixPanel=uiElement('section','');
 mixPanel.id='mixPanel';mixPanel.hidden=true;
 mixPanel.innerHTML='<h2>Cari imbangan pilihanmu</h2><p>Gerakkan slider sambil mendengar. Ketik peratus untuk kembali ke tengah.</p>';
-const mixRows=[['Tilt','Hangat','Cerah'],['Bass · 110 Hz','Ringan','Padu'],['Sub-bass · 60 Hz','Kurang','Lebih']].map(([name,a,b],i)=>{
+const mixRows=[['Tilt','Hangat','Cerah'],['Bass · 110 Hz','Ringan','Padu'],['Sub-bass · 60 Hz','Kurang','Lebih'],['Upper mids · 2.8 kHz','',''],['Treble · 7.5 kHz','','']].map(([name,a,b],i)=>{
  const row=uiElement('div','mixRow');
  row.innerHTML='<div><label for="mix'+i+'">'+name+'</label><button aria-label="Tetap semula '+name+'"></button></div><input id="mix'+i+'" type="range" min="0" max="100" step="1" value="50"><div><span>A · '+a+'</span><span>'+b+' · B</span></div>';
  const range=row.querySelector('input'),reset=row.querySelector('button');
  range.oninput=()=>{
    const r=state.currentTrial;if(r?.phase!=='mix')return;
    r.positions=[...r.positions];r.positions[i]=Number(range.value);
-   const [tilt,bass,sub]=r.positions;
-   const gains=r.base.map((v,k)=>Math.max(-9,Math.min(9,
-     v+(50-tilt)*.05*MACRO_AXES[0].vec[k]+(k===0?sub-50:k===1?bass-50:0)*.12)));
+   if(r.touched){r.touched=[...r.touched];r.touched[i]=true}
+   const gains=sliderGains(r,r.positions);
    state.profileA=gains;state.profileB=[...gains];
    renderMix();applyCurrentEQ();
  };
  reset.onclick=()=>{range.value=50;range.oninput()};
- mixPanel.append(row);return {range,reset};
+ mixPanel.append(row);return {range,reset,row};
 });
 const mixClips=uiElement('div','mixClips');
-for(const [i,name] of [[-1,'Lagu'],[1,'Bass'],[0,'Sub-bass']]){
+for(const [i,name] of [[-1,'Lagu'],[1,'Bass'],[0,'Sub-bass'],[-2,'Lagu 2'],[-3,'Lagu 3']]){
  const b=uiElement('button','',name);b.dataset.clip=i;
  b.onclick=()=>{
    const r=state.currentTrial;if(r?.phase!=='mix')return;
-   r.clipBand=i;delete r.clip9;renderMix();startAudio();
+   if(r.clip9&&!r.clip9.extra)state.used9.push(heardInterval(r.clip9,(state.heardMsA+state.heardMsB)/1000));
+   resetListening();r.clipBand=i;delete r.clip9;renderMix();startAudio();
  };
  mixClips.append(b);
 }
@@ -992,17 +1037,76 @@ mixDone.onclick=()=>{
  if(r?.phase!=='mix'||mixDone.disabled)return;
  const snap=snapshotBlindState();snap.answer='manual';state.history.push(snap);
  state.mix={positions:[...r.positions],gains:[...state.profileA]};
- if(r.clip9)state.used9.push(heardInterval(r.clip9,(state.heardMsA+state.heardMsB)/1000));
- state.phase='validate';state.roundCount++;prepareRound();
+ if(r.clip9&&!r.clip9.extra)state.used9.push(heardInterval(r.clip9,(state.heardMsA+state.heardMsB)/1000));
+ if(state.learning){
+   const chosen=r.positions.map((v,i)=>r.touched[i]?v:50);
+   state.mix={positions:chosen,signs:r.signs,touched:r.touched,gains:sliderGains(r,chosen)};
+   startLearning();state.phase='band';
+ }else state.phase='validate';
+ state.roundCount++;prepareRound();
 };
 mixPanel.append(mixClips,mixDone);arena.append(mixPanel);
 function renderMix(){
  const r=state.currentTrial;
  $('roundCounterText').textContent='Laras sendiri';
- mixRows.forEach(({range,reset},i)=>{
+ mixPanel.classList.toggle('learning',!!state.learning);
+ mixPanel.querySelector('p').textContent=state.learning?
+   'Pilih ikut telinga. Arah A/B dirahsiakan. Ketik peratus untuk tengah. Biarkan jika tak pasti.':
+   'Gerakkan slider sambil mendengar. Ketik peratus untuk kembali ke tengah.';
+ mixDone.textContent=state.learning?'Teruskan ujian buta →':'Bandingkan dengan asal →';
+ mixRows.forEach(({range,reset,row},i)=>{
+   row.hidden=i>=r.positions.length;if(row.hidden)return;
    const v=r.positions[i];range.value=v;reset.textContent=(100-v)+'% A · '+v+'% B';
    range.setAttribute('aria-valuetext',reset.textContent);
  });
- mixClips.hidden=!(state.source==='file'&&state.autoClip&&state.bandClips);
- for(const el of mixClips.children)el.setAttribute('aria-pressed',Number(el.dataset.clip)===r.clipBand);
+ mixClips.hidden=!(state.source==='file'&&((state.autoClip&&state.bandClips)||state.runTracks?.length));
+ for(const el of mixClips.children){
+   const i=Number(el.dataset.clip);
+   el.hidden=i>=0?!state.autoClip:i<-1&&(!state.learning||!state.runTracks?.[-i-2]);
+   el.setAttribute('aria-pressed',i===r.clipBand);
+ }
 }
+
+// Keep only one short clip per extra song, never the decoded album in memory.
+let trackJob=0;
+function trackKey(file){return file.name+'|'+file.size+'|'+file.lastModified}
+function clearExtraTracks(){
+ trackJob++;
+ if(state.loadingExtra)cancelClipAnalysis?.();
+ state.loadingExtra=false;state.extraTracks=[];
+ $('extraNote').textContent='Pilih sehingga 3 fail. Lagu terakhir dikhaskan untuk semakan akhir.';
+ $('clearTracks').hidden=true;refreshSetup();
+}
+$('clearTracks').onclick=clearExtraTracks;
+$('extraFiles').onchange=async e=>{
+ const files=Array.from(e.target.files);e.target.value='';
+ if(!files.length)return;
+ if(state.testActive||!state.customBuffer||state.analyzing)return showToast('Sediakan lagu utama sebelum ujian.','amber');
+ if(files.length>3||new Set([state.mainFileKey,...files.map(trackKey)]).size!==files.length+1)
+   return showToast('Pilih sehingga tiga fail berbeza daripada lagu utama.','amber');
+ clearExtraTracks();const job=trackJob,tracks=[];
+ state.loadingExtra=true;$('clearTracks').hidden=false;refreshSetup();
+ try{
+   for(const file of files){
+     $('extraNote').textContent='Menganalisis '+file.name;
+     const buf=await audioCtx.decodeAudioData(await file.arrayBuffer());
+     if(job!==trackJob)return;
+     if(buf.duration<8)throw Error();
+     const a=await analyzeSongClips(buf,()=>{},()=>job!==trackJob);
+     if(job!==trackJob)return;
+     if(!a?.clipSpec?.chorus?.some(x=>x>0))throw Error();
+     const sr=buf.sampleRate,first=Math.min(Math.round(a.chorusClip.start*sr),buf.length-8*sr);
+     const clip=audioCtx.createBuffer(Math.min(2,buf.numberOfChannels),Math.min(18*sr,buf.length-first),sr);
+     for(let i=0;i<clip.numberOfChannels;i++){
+       const x=clip.getChannelData(i);buf.copyFromChannel(x,i,first);
+       const fade=Math.round(sr*.02);
+       for(let k=0;k<fade;k++){x[k]*=k/fade;x[x.length-1-k]*=k/fade}
+     }
+     tracks.push({buf:clip,spec:a.clipSpec.chorus});
+   }
+   state.extraTracks=tracks;
+   $('extraNote').textContent='Untuk slider · '+files.slice(0,-1).map(x=>x.name).join(', ')+(files.length===1?'lagu utama':'')+' · Semakan akhir · '+files.at(-1).name;
+ }catch{
+   if(job===trackJob){clearExtraTracks();showToast('Pilih fail yang boleh dimainkan, sekurang-kurangnya 8 saat.','amber')}
+ }finally{if(job===trackJob){state.loadingExtra=false;refreshSetup()}}
+};

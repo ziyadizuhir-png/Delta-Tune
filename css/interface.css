@@ -353,3 +353,13 @@ body>header,.response{background:#0c1011f7;border-color:var(--edge)}
 .refTools small{color:#facc15}
 #pkPanel .fold{margin-top:8px}
 #pkPanel .foldBody{font-size:14px}
+.learnTools{display:grid;gap:8px;font-size:14px;padding:4px 12px 12px;overflow-wrap:anywhere}
+.learnTools input[type=file]{display:block;max-width:100%;padding:8px 0;font-size:13px}
+.learnTools input[type=checkbox]{accent-color:var(--mint)}
+.learnTools small{color:var(--sub)}
+.learnTools button{min-height:44px;padding:8px;color:var(--mint)}
+.learnTools[hidden],.mixMode[hidden],.mixRow[hidden],.mixClips button[hidden],#mixPanel.learning .mixRow div:last-child{display:none!important}
+#mixPanel.learning .mixRow{padding:0 12px 3px;margin-bottom:5px}
+#mixPanel.learning .mixRow button{min-height:36px}
+#mixPanel.learning .mixRow input{height:30px}
+.mixClips{flex-wrap:wrap}

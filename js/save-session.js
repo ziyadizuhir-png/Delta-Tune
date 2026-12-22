@@ -98,8 +98,9 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     id: 'ses_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     name: label,
     date: new Date().toLocaleDateString('ms-MY', { day:'2-digit', month:'short', year:'numeric' }),
-    mode: fromTestRun&&state.hybrid?'Slider A/B':'Quick Precision',
-    mix:fromTestRun&&state.hybrid?state.mix:null,
+    learning:fromTestRun&&state.learning?freshLearning():null,
+    mode: fromTestRun&&state.learning?'Test & Learn':fromTestRun&&state.hybrid?'Slider A/B':'Quick Precision',
+    mix:fromTestRun&&(state.hybrid||state.learning)?state.mix:null,
     deltas: [...deltasToSave], deltaCurve,fine,
     frCurve: frToSave,
     frName: frToSave ? (state.runFrName || null) : null,
@@ -113,7 +114,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
     subHz,diagnostics,fitNote:fromTestRun?state.fitNote:'',
-    testEngine: fromTestRun ? (state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
+    testEngine: fromTestRun ? (state.learning?'learn-1':state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
     apreVersion: 1,
   };
   state.sessions.unshift(session);

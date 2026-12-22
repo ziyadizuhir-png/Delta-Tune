@@ -1,6 +1,21 @@
-# DeltaTune v6 Beta 3
+# DeltaTune v6 Beta 4
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
+
+## Beta 4 · Test & Learn
+
+1. Di **Sedia**, aktifkan **Test & Learn**. Import FR mentah serta pilih rig 711 atau 5128 untuk belajar daripada sejarah. Tanpa FR, ujian masih menghasilkan delta EQ. Mod biasa dan Slider A/B lama masih tersedia.
+2. Muatkan lagu utama. Pilih sehingga tiga fail tambahan jika mahu. Fail terakhir mengikut urutan yang dipaparkan dikhaskan untuk semakan akhir. Fail tambahan lain tersedia semasa pelarasan. Hanya klip pendek disimpan di memori. Ujian jalur menggunakan lagu utama.
+3. Selepas semakan peak, laras tilt, bass, sub-bass, upper mids dan treble. Arah setiap slider diacak. Permulaan antara 46 dan 54 peratus. Ketik peratus untuk memilih tengah. Slider yang dibiarkan tidak menyumbang pilihan kepada model.
+4. Ujian buta memeriksa semua enam jalur dan mengutamakan perbandingan bermaklumat. Sehingga 26 pusingan termasuk slider dan semakan akhir. Pilih sama suka atau langkau jika perlu.
+5. Di **Hasil → Sesi**, pilih **Gabung sesi layak** untuk memaparkan target peribadi daripada sesi yang layak pada satu rig. Semak dan eksport CSV di Eksport. Menukar pilihan pada graf tidak mengubah sejarah latihan. Gunakan tanda **Guna untuk pembelajaran** pada kad sesi untuk mengecualikan sesi daripada ramalan akan datang.
+
+### Cara ramalan berfungsi
+
+- Mod ini menggunakan model Bayes empirikal dua peringkat dengan pemberat heuristik. Anggaran respons selepas EQ ditetapkan relatif kepada 1 kHz dan dipadankan kepada enam jalur melalui regresi berpenalti pada 30 Hz–10 kHz. Notch sempit dikecualikan. FR seiras berkongsi pemberat. Perbezaan antara sesi mengurangkan pengaruh sejarah, terutama pada treble.
+- Hanya sesi penuh yang disokong (guided-6b1 atau learn-1), skor sekurang-kurangnya 65, dua pemerhatian setiap jalur, ulangan sah yang sepadan dan pilihan EQ akhir digunakan. Draf, arkib, semakan lanjutan, jawapan berat sebelah, sesi tanpa kepastian dan kawalan berganda yang gagal dikecualikan. Skor ialah heuristik.
+- Bagi sesi Test & Learn, model mengira semula anggaran latihan daripada slider disentuh dan undi sah tanpa prior sejarah. Jawapan masih boleh dipengaruhi pasangan yang ditunjukkan. Target eksport menggunakan hasil akhir sesi yang dipilih. Fail tambahan dan kandungan audio tidak ditulis ke simpanan sesi.
+- **Semak ramalan** mengetepikan setiap kumpulan FR bergilir dan membandingkan ralat mutlak purata bentuk respons ramalan dengan tanpa EQ. FR berbeza belum tentu model IEM berbeza. Matikan sejarah dan gunakan lagu baharu untuk semakan bebas. Tiada pengelasan genre automatik atau jaminan ketepatan pada telinga sebenar.
 
 ## Baharu dalam v6 Beta 3
 

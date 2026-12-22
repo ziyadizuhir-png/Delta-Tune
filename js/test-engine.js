@@ -31,7 +31,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { return state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
 
@@ -416,15 +416,19 @@ function startBlindTest(extra=false,checked=false,mode='all'){
    checked=true;
  }
  if(!checked){
-  if(state.source==='file'&&state.analyzing)return showToast('Tunggu Auto-Clip siap.','amber');
+  if(state.source==='file'&&(state.analyzing||state.loadingExtra))return showToast('Tunggu Auto-Clip siap.','amber');
   const previous=extra?state.sessions.find(x=>x.id===state.lastSavedSessionId)?.peakHz:[];
   return checkPeak(()=>startBlindTest(extra,true),true,previous,priorSession?.peakChecks||[]);
  }
 
-  if(state.source==='file' && state.analyzing){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}
+  if(state.source==='file' && (state.analyzing||state.loadingExtra)){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}
   if(state.step===3 && state.probe.playing)stopProbe();
   if(state.isPlaying)stopAudio();
-  state.hybrid=!extra&&$('manualMix').checked;
+  state.learning=!extra&&$('learnMode').checked;
+  state.hybrid=!state.learning&&!extra&&$('manualMix').checked;
+  state.prediction=null;
+  state.runTracks=state.learning&&state.source==='file'?[...(state.extraTracks||[])]:[];
+  state.runHoldout=state.runTracks.pop()||null;
   state.mix=null;
   state.runHz=extra?sessionBands(priorSession)[0].freq:60;
   state.recovering=!!(focus&&isDraft(priorSession));
@@ -439,7 +443,9 @@ function startBlindTest(extra=false,checked=false,mode='all'){
     state.fitNote=$('fitNote')?.value.trim()||'';state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
     state.deltas = zeros(); state.history = [];
     state.refining = false; state.lastSavedSessionId = null;
-    state.phase = state.hybrid?'band':'macro'; state.macroIdx = 0;
+    state.phase = state.learning?'mix':state.hybrid?'band':'macro';
+    if(state.learning&&$('useHistory').checked)state.prediction=learnFor(state.runFr,state.runRig,state.sessions);
+    state.macroIdx = 0;
     if(state.hybrid){state.controlAt=3;state.secondControl=7}
   } else {
     state.refining = true; state.history = [];
@@ -595,9 +601,14 @@ function prepareRound() {
   if (state.phase === 'band' && !state.posteriors.length) initPosteriors(false);
   let r;
   if(state.phase==='mix'){
-    const base=outputGains();
+    const base=state.learning?zeros():outputGains();
     r={phase:'mix',bandIdx:-1,base,positions:[50,50,50],clipBand:-1};
-    state.profileA=[...base];state.profileB=[...base];
+    if(state.learning){
+      r.signs=Array.from({length:5},()=>Math.random()<.5?-1:1);
+      r.positions=r.signs.map(()=>46+Math.floor(9*Math.random()));
+      r.touched=r.signs.map(()=>false);
+    }
+    state.profileA=sliderGains(r,r.positions);state.profileB=[...state.profileA];
   }else if(state.phase==='detail')r=detailRound();
   else if(state.phase==='detailCheck')r=checkDetail();
   else if(state.phase==='control'){
@@ -736,7 +747,7 @@ function submitChoice(choice) {
   if(state.source==='file'&&r.clip9){
     const heard=Math.max(state.heardMsA,state.heardMsB,state.heardMsC)/1000;
     const interval=heardInterval(r.clip9,heard);
-    if(r.phase==='validate')state.overlap9=overlapSeconds(interval)>0;
+    if(r.phase==='validate')state.overlap9=!r.clip9.extra&&overlapSeconds(interval)>0;
     else state.used9.push(interval);
   }
   if(r.phase==='sensitivity'){

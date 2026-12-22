@@ -42,10 +42,11 @@ function reviewSession(){
  if(!state.refining && valid.length<2)flags.push('Semakan ulangan terhad');
  if(valid.length>passed)flags.push('Pilihan berubah semasa ulangan');
  if(weak)flags.push('Bukti terhad pada sesetengah jalur');
- if(state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey()))flags.push('Keadaan ujian berubah');
+ const contextChanged=state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey());
+ if(contextChanged)flags.push('Keadaan ujian berubah');
  if(state.finalVote==='stock')flags.push('Bunyi asal lebih disukai');
  if(state.finalVote==='tie')flags.push('Tiada kelebihan jelas berbanding bunyi asal');
- return {poorFit,belowChance,decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
+ return {contextChanged,poorFit,belowChance,decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
 }
 function calcConfidenceScore(counts=state.bandTrialCounts){
  if(!state.posteriorStats?.length)return null;
