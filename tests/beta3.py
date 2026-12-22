@@ -19,7 +19,7 @@ with sync_playwright() as w:
  pkAutoDelay.click();check(pkDelay.labels[0].textContent.includes('Auto'),'reset');
  pkDelay.value=0;pkDelay.oninput();
  const s=pkPanel.querySelector('input');
- s.value=Math.round(10000*Math.log(1.5)/Math.log(3));s.oninput();
+ s.value=Math.round(100000*Math.log(6)/Math.log(12));s.oninput();
  pkT.click();pkReview.click();pkContinue.click();
  check(document.querySelectorAll('#pkLess').length===1,'unique less');
  pkReverse.click();

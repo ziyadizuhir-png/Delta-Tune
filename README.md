@@ -1,8 +1,12 @@
-# DeltaTune v6 Beta 4
+# DeltaTune v6 Beta 5
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
 
-## Beta 4 · Test & Learn
+## Beta 5 · Sine Sweep
+
+Seret skala logaritma 1–12 kHz atau tekan Main untuk sweep 20 saat. Laras dengan « / » dalam langkah 50 Hz. Tandakan T di puncak. S dan E pilihan untuk anggaran lebar. Semak sehingga dua peak dengan tiga nada. Di tepi julat, kedua-dua nada rujukan berada di sebelah yang sama supaya tiada nada keluar daripada julat. Nada kedua sentiasa frekuensi yang sedang diuji. Skala menunjukkan kedudukan nada dan tanda, bukan ukuran respons telinga.
+
+## Test & Learn
 
 1. Di **Sedia**, aktifkan **Test & Learn**. Import FR mentah serta pilih rig 711 atau 5128 untuk belajar daripada sejarah. Tanpa FR, ujian masih menghasilkan delta EQ. Mod biasa dan Slider A/B lama masih tersedia.
 2. Muatkan lagu utama. Pilih sehingga tiga fail tambahan jika mahu. Fail terakhir mengikut urutan yang dipaparkan dikhaskan untuk semakan akhir. Fail tambahan lain tersedia semasa pelarasan. Hanya klip pendek disimpan di memori. Ujian jalur menggunakan lagu utama.

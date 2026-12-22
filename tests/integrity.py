@@ -161,7 +161,7 @@ with sync_playwright() as w:
       for(let i=0;i<100;i++){checkPeak(()=>n++);pkCancel.click()}
       checkPeak(()=>n++,true,old);await wait(100);
       pkPlus.click();pkT.click();hide();
-      check(pkT.textContent.includes('4050'),'draft retained');
+      check(pkT.textContent.includes('1050'),'draft retained');
       pkMark.click();hide();check(pkFreq.textContent.includes('1/2'),'mark retained');
       pkNext.click();pkRemove.click();check(n===1&&!state.runPeak.length,'remove');
       check(peakLimit(24000)*2**(1/6)<12000&&peakLimit(44100)===12000,'Nyquist');
@@ -175,7 +175,7 @@ with sync_playwright() as w:
       state.bandClips=BANDS.map(()=>({start:0,end:8,suitability:.8}));
       const move=f=>{
         const slider=pkPanel.querySelector('input');
-        slider.value=Math.round(10000*Math.log(f/4000)/Math.log(3));
+        slider.value=Math.round(100000*Math.log(f/1000)/Math.log(12));
         slider.dispatchEvent(new Event('input'));
       };
       const until=async fn=>{for(let i=0;i<200;i++){if(fn())return;await wait(50)}throw Error('audio timeout')};
@@ -213,7 +213,7 @@ with sync_playwright() as w:
       for(let i=0;i<10;i++)pkPlus.click();
       pkT.click();pkReview.click();pkContinue.click();pkPlay.click();
       await wait(1800);pkYes.click();await wait(1800);pkAccept.click();pkNo.click();
-      check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===4050,'only confirmed tone');
+      check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===1050,'only confirmed tone');
     """)
 
     run('frozen pink, timed ABC, music, undo and free switching',"""
