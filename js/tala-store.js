@@ -1,0 +1,76 @@
+import {axes,grid,initial,pair} from './tala-core.js'
+export function device(name,fr_curve,rig,demo=false){
+ return {id:crypto.randomUUID(),name,source_rig:rig,is_demo:demo,fr_curve,
+  active_branch:'utama',aggregation_mode:'median_selected',sessions:[],polish_filters:[],
+  draft:{sliders:{...initial},local_offsets:{},quiz_matches:[],bradley_terry_scores:{}}}
+}
+export function fresh(rig='iec_711_clone'){
+ // Illustrative shapes only. No measured fixture or third-party target data.
+ const bell=(f,c,w)=>Math.exp(-.5*(Math.log2(f/c)/w)**2)
+ const base=grid.map(f=>(rig==='bk_5128'?9:11)*bell(f,3000,.8)-4*bell(f,14000,.6))
+ const iems=['A','B','C'].map((name,i)=>device('DEMO · '+name,pair(grid.map((f,j)=>
+   base[j]+[5,2,0][i]*bell(f,70,1.6)+[0,-3,3][i]*bell(f,2600,1)+[2,3,-2][i]*bell(f,7800,.4))),rig,true))
+ return {schema_version:'3.0',rig_type:rig,base_target_id:'DEMO',base,iems,current:iems[0].id,
+  settings:{normalization_mode:'range_4oct',normalization_center_hz:1000,precision_tier:'normal',
+   max_gain_db:6,default_tilt_db_oct:-.8,huber_delta_db:1.5,smoothing_mode:'variable',sample_rate_pref:48000,sweep_max_dbfs:-6},
+  target_versions:[],active_target_version:null,personal_resonance_candidates:[]}
+}
+const curve=a=>Array.isArray(a)&&a.length===grid.length&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<1000)
+function validQuiz(d){
+ const profile=sliders=>axes.every(([k,,lo,hi])=>Number.isFinite(sliders?.[k])&&sliders[k]>=lo&&sliders[k]<=hi)
+ const question=m=>{
+  const axis=axes.find(([key])=>key===m?.axis)
+  return axis&&['a','b'].every(k=>Number.isFinite(m[k])&&m[k]>=axis[2]&&m[k]<=axis[3]&&m[k+'_id']===m.axis+':'+m[k])
+ }
+ return Array.isArray(d?.quiz_matches)&&d.quiz_matches.length<=10&&profile(d.sliders)
+  &&d.quiz_matches.every(m=>question(m)&&['a','b','same'].includes(m.winner))
+  &&(!d.question||(question(d.question)&&profile(d.start)&&d.quiz_matches.length<10))
+}
+export function valid(w){
+ return w?.schema_version==='3.0'&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
+  &&['range_4oct','point'].includes(w.settings?.normalization_mode)&&[630,1000].includes(w.settings.normalization_center_hz)
+  &&['coarse','normal','fine'].includes(w.settings.precision_tier)
+  &&Array.isArray(w.iems)&&w.iems.some(i=>i.id===w.current)&&new Set(w.iems.map(i=>i.id)).size===w.iems.length
+  &&w.iems.every(i=>i.source_rig===w.rig_type&&typeof i.name==='string'&&curve(i.fr_curve?.raw_db)
+   &&[i.fr_curve.left_db,i.fr_curve.right_db].every(c=>c==null||curve(c))
+   &&i.fr_curve.freqs?.every((x,j)=>x===grid[j])&&i.fr_curve.freqs.length===grid.length
+   &&Array.isArray(i.sessions)&&i.sessions.every(validQuiz)&&validQuiz(i.draft)
+   &&axes.every(([key,,lo,hi])=>{
+    const v=i.draft.sliders?.[key],o=i.draft.local_offsets?.[key]??0
+    return Number.isFinite(v)&&v>=lo&&v<=hi&&Number.isFinite(o)&&Math.abs(o)<=2
+   })&&i.draft.local_offsets&&(!i.draft.manual||['gain','freq','q'].every(k=>Number.isFinite(i.draft.manual[k])
+     &&Math.abs(i.draft.manual.gain)<=6&&i.draft.manual.freq>=20&&i.draft.manual.freq<=20000&&i.draft.manual.q>0&&i.draft.manual.q<=6&&i.draft.manual.type==='peaking')))
+}
+let db,revision=0,queue=Promise.resolve()
+export async function open(){
+ db=await new Promise((resolve,reject)=>{
+  const r=indexedDB.open('tala-target',1)
+  r.onupgradeneeded=()=>r.result.createObjectStore('space')
+  r.onsuccess=()=>resolve(r.result)
+  r.onerror=()=>reject(r.error)
+ })
+ const row=await new Promise((resolve,reject)=>{
+  const r=db.transaction('space').objectStore('space').get('active')
+  r.onsuccess=()=>resolve(r.result)
+  r.onerror=()=>reject(r.error)
+ })
+ if(!row)return fresh()
+ if(!valid(row.data))throw Error('Ruang kerja tidak sah. Data asal dikekalkan.')
+ revision=row.revision
+ return row.data
+}
+export function persist(w){
+ const data=structuredClone(w)
+ queue=queue.catch(()=>{}).then(()=>new Promise((resolve,reject)=>{
+  const tx=db.transaction('space','readwrite'),store=tx.objectStore('space')
+  const r=store.get('active')
+  let conflict=false
+  r.onsuccess=()=>{
+   if((r.result?.revision??0)!==revision){conflict=true;tx.abort();return}
+   store.put({revision:revision+1,data},'active')
+  }
+  tx.oncomplete=()=>{revision++;resolve()}
+  tx.onabort=()=>reject(Error(conflict?'Tab lain telah menyimpan perubahan. Sandarkan tab ini dan muat semula.':'Gagal menyimpan. Muat turun sandaran.'))
+ }))
+ return queue
+}

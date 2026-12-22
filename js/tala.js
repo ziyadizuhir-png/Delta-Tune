@@ -1,0 +1,330 @@
+import {axes,grid,normalize,align,parse,pair,macros,at,clamp,suggest,scores,check} from './tala-core.js'
+import {open,persist,valid,fresh,device} from './tala-store.js'
+import * as audio from './tala-audio.js'
+
+const $=id=>document.getElementById(id)
+let w,iem,d,s,baseline,quiz,side=0,heard,zone,inspect,testing=false
+const notice=m=>$('notice').textContent=m
+const failure=e=>{notice(e.message);$('notice').scrollIntoView()}
+const save=()=>persist(w).catch(failure)
+const pressed=(el,on)=>el.setAttribute('aria-pressed',String(on))
+const rigName=()=>w.rig_type==='bk_5128'?'5128':'711'
+const hint=()=>{
+ if(!w.dismissed&&(/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))$('ios').hidden=false
+}
+$('ios').onclick=()=>{$('ios').hidden=true;w.dismissed=true;save()}
+function checkRig(file){
+ const other=w.rig_type==='bk_5128'?/(^|[^0-9])711([^0-9]|$)/:/5128/
+ if(other.test(file.name))throw Error('Nama fail menunjukkan alat ukur lain. Semak fail '+rigName()+'.')
+}
+function bind(){
+ iem=w.iems.find(i=>i.id===w.current);d=iem.draft;s=w.settings
+ baseline=align(iem,w.base,s,audio.rate())
+ quiz=d.question||null;side=0;heard=new Set()
+ zone=inspect=null
+ $('rig').value=$('fixture').value=w.rig_type
+ $('rig').disabled=w.iems.some(i=>!i.is_demo||i.sessions.length||i.draft.quiz_matches.length)||w.base_target_id!=='DEMO'
+ $('base').textContent=(w.base_target_id==='DEMO'?'DEMO · Rujukan rekaan gaya JM-1':'Rujukan sendiri')+' · '+rigName()
+ $('mode').textContent=s.normalization_mode==='range_4oct'?s.normalization_center_hz+' Hz~':'1 kHz'
+ $('center').value=s.normalization_center_hz
+ $('center').disabled=s.normalization_mode==='point'
+ $('precision').value=s.precision_tier
+ $('list').replaceChildren()
+ for(const i of w.iems){
+  const el=document.createElement('button')
+  el.textContent=i.name+' · '+i.sessions.length+' ujian'+(i.fr_curve.channel_imbalance_warn?' · Kiri dan kanan berbeza lebih 3 dB':'')
+  pressed(el,i===iem)
+  el.onclick=()=>{w.current=i.id;bind();save();tab(true)}
+  $('list').append(el)
+ }
+ $('who').textContent=iem.name+' / '+rigName()+(w.base_target_id==='DEMO'?' · Rujukan DEMO':'')
+ render()
+}
+function tab(on){
+ if(!iem)return
+ stop();testing=on
+ $('gear').hidden=on
+ $('test').hidden=$('saveBox').hidden=!on
+ pressed($('home'),!on);pressed($('start'),on)
+ $('plot').classList.remove('big');$('enlarge').textContent='Besarkan graf'
+ zone=null;inspect=null
+ if(!on)bind()
+ render();window.scrollTo(0,0)
+}
+$('home').onclick=()=>tab(false)
+$('start').onclick=()=>tab(true)
+$('rig').onchange=()=>{
+ if(!confirm('Ganti ketiga-tiga contoh DEMO dan pelarasan sementara?')){$('rig').value=w.rig_type;return}
+ w=fresh($('rig').value);bind();save()
+}
+$('mode').onclick=()=>{
+ s.normalization_mode=s.normalization_mode==='point'?'range_4oct':'point'
+ s.normalization_center_hz=1000;bind();save()
+}
+$('center').onchange=()=>{s.normalization_center_hz=+$('center').value;bind();save()}
+$('reference').onchange=async()=>{
+ const file=$('reference').files[0]
+ if(!file)return
+ try{
+  checkRig(file)
+  const y=parse(await file.text())
+  if(!confirm('Sahkan rujukan ini diukur untuk '+rigName()+'. Fail tanpa label tidak boleh dikenal pasti secara automatik.'))return
+  w.base=y;w.base_target_id='custom';bind();save()
+ }catch(e){failure(e)}
+ $('reference').value=''
+}
+$('import').onclick=async()=>{
+ try{
+  const files=[...$('left').files,...$('right').files],name=$('name').value.trim()
+  if(!name||!$('left').files.length||files.length>2)throw Error('Masukkan nama dan satu atau dua fail ukuran.')
+  if($('fixture').value!==w.rig_type)throw Error('Alat ukur berbeza. Gunakan fail '+rigName()+'.')
+  if(w.iems.some(i=>i.name.toLowerCase()===name.toLowerCase()))throw Error('Nama sudah ada. Pilih IEM itu untuk menguji semula.')
+  files.forEach(checkRig)
+  if($('left').files.length===2){
+   const ear=f=>f.name.match(/(?:^|[\s_.-])(left|right|l|r)(?=[\s_.-]|$)/i)?.[1][0].toLowerCase()
+   if(!ear(files[0])||!ear(files[1])||ear(files[0])===ear(files[1]))throw Error('Pilih fail kiri dan kanan secara berasingan.')
+   if(ear(files[0])==='r')files.reverse()
+  }
+  $('import').disabled=true
+  const fr=pair(...await Promise.all(files.map(async f=>parse(await f.text()))))
+  const i=device(name,fr,w.rig_type)
+  w.current=i.id;w.iems.push(i)
+  $('left').value=$('right').value=$('name').value='';$('add').open=false
+  bind();save()
+  notice(fr.channel_imbalance_warn?'Kiri dan kanan berbeza lebih 3 dB antara 100 Hz dan 6 kHz. Semak ukuran.':'IEM ditambah.')
+ }catch(e){failure(e)}finally{$('import').disabled=false}
+}
+function download(){
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(w)],{type:'application/json'}))
+ a.download='Tala-'+Date.now()+'.json';a.click()
+ setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+$('backup').onclick=download
+$('restore').onchange=async()=>{
+ try{
+  const file=$('restore').files[0]
+  if(!file)return
+  const next=JSON.parse(await file.text())
+  if(!valid(next))throw Error('Sandaran Tala tidak sah. Tiada perubahan.')
+  if(!confirm('Muat turun salinan semasa dan gantikan dengan sandaran ini?'))return
+  download();await persist(next);w=next;bind();notice('Sandaran dipulihkan.')
+ }catch(e){failure(e)}finally{$('restore').value=''}
+}
+$('verify').onclick=()=>$('checks').textContent=check()+' semakan lulus'
+
+function filters(v){
+ return [...baseline,...macros(v,d.local_offsets),...(d.manual?[d.manual]:[])]
+}
+function stop(){
+ audio.stop();$('play').textContent='Main';pressed($('a'),false);pressed($('b'),false)
+}
+async function play(){
+ try{
+  await audio.play($('kind').value)
+  if(!audio.playing())return
+  hint();baseline=align(iem,w.base,s,audio.rate())
+  $('play').textContent='Jeda'
+  refresh()
+ }catch(e){stop();$('sounds').open=true;failure(e)}
+}
+$('play').onclick=()=>audio.playing()?stop():play()
+$('kind').onchange=()=>{stop();heard.clear();render()}
+$('song').onchange=async()=>{
+ const file=$('song').files[0]
+ if(!file)return
+ stop();$('play').disabled=true
+ try{
+  await audio.unlock()
+  if(await audio.load(file)){
+   $('kind').value='song';$('kind').lastElementChild.textContent=file.name
+   heard.clear();render()
+  }
+ }catch{failure(Error('Lagu tidak dapat dibaca.'))}finally{$('play').disabled=false}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+window.addEventListener('pagehide',stop)
+function refresh(){
+ pressed($('a'),side===0&&audio.playing())
+ pressed($('b'),side===1&&audio.playing())
+ if(audio.playing()){
+  const opts=quiz?[quiz.a,quiz.b].map(x=>filters({...d.sliders,[quiz.axis]:x})):[filters(d.sliders)]
+  const pre=audio.listen(opts,quiz?side:0,zone)
+  $('level').textContent='Pelarasan aras '+pre.toFixed(1)+' dB'
+  if(quiz)heard.add(side)
+ }
+ for(const id of ['winA','tie','winB'])$(id).disabled=heard.size<2
+ draw()
+}
+async function ask(){
+ const n=d.quiz_matches.length
+ if(n===10){
+  d.sliders=suggest(d.quiz_matches,d.start)
+  d.completed=true;quiz=null
+ }else{
+  const [axis,,lo,hi]=axes[n%5],center=suggest(d.quiz_matches,d.start)[axis]
+  const width=(hi-lo)/(n<5?4:8)
+  const choices=[clamp(center-width,lo,hi),clamp(center+width,lo,hi)]
+  if(crypto.getRandomValues(new Uint8Array(1))[0]&1)choices.reverse()
+  const [a,b]=choices
+  quiz={axis,a,b,a_id:axis+':'+a,b_id:axis+':'+b}
+ }
+ d.question=quiz;side=0;heard.clear()
+ stop()
+ $('quiz').inert=true
+ $('begin').disabled=true
+ notice('Menyimpan pilihan…')
+ try{
+  await persist(w)
+  notice('Pilihan disimpan.')
+ }catch(e){failure(e)}
+ finally{
+  $('quiz').inert=false
+  $('begin').disabled=false
+  render()
+ }
+}
+$('begin').onclick=()=>{
+ if(d.quiz_matches.length&&!confirm('Mulakan kuiz baharu? Simpan ujian dahulu jika mahu kekalkan jawapan yang belum disimpan.'))return
+ d.start={...d.sliders};d.quiz_matches=[];d.bradley_terry_scores={};d.completed=false
+ zone=null;ask()
+}
+$('cancel').onclick=()=>{stop();quiz=d.question=null;side=0;render();save()}
+;['a','b'].forEach((id,i)=>$(id).onclick=()=>{
+ side=i
+ if(audio.playing())refresh()
+ else play()
+})
+for(const [id,winner] of [['winA','a'],['winB','b'],['tie','same']])$(id).onclick=()=>{
+ if(!quiz||heard.size<2)return
+ d.quiz_matches.push({...quiz,winner})
+ d.bradley_terry_scores=scores(d.quiz_matches);ask()
+}
+function slider(parent,obj,key,label,min,max){
+ const line=document.createElement('div')
+ line.innerHTML='<label></label><div class="row"><button class="step">−</button><input type="range"><button class="step">+</button></div>'
+ const input=line.querySelector('input'),caption=line.firstChild
+ Object.assign(input,{min,max,step:'any',value:obj[key]||0})
+ input.setAttribute('aria-label',label)
+ function show(){caption.textContent=label+'　'+Number(input.value).toFixed(2)+(key==='tilt'?' dB/oktaf':' dB')}
+ input.oninput=()=>{obj[key]=+input.value;show();refresh()}
+ input.onchange=save
+ line.querySelectorAll('button').forEach((b,i)=>{
+  b.setAttribute('aria-label',(i?'Tambah ':'Kurangkan ')+label)
+  b.onclick=()=>{
+   const step={coarse:2,normal:.5,fine:.1}[s.precision_tier]
+   input.value=(+input.value+(i?step:-step)).toFixed(2)
+   input.oninput();save();navigator.vibrate?.(10)
+  }
+ })
+ show();parent.append(line)
+}
+$('precision').onchange=()=>{s.precision_tier=$('precision').value;save()}
+function render(){
+ $('sounds').open=!quiz
+ $('soundTitle').textContent=quiz?$('kind').selectedOptions[0].textContent:'Sumber bunyi'
+ $('quiz').hidden=!quiz
+ $('begin').hidden=$('tune').hidden=$('save').hidden=!!quiz
+ $('progress').textContent=quiz?'Pilihan '+(d.quiz_matches.length+1)+' / 10':d.completed?'Titik mula dicadangkan daripada 10 pilihan kamu':'Kuiz A/B mula pantas'
+ $('plot').hidden=testing&&!!quiz
+ $('tools').hidden=!testing
+ $('sliders').replaceChildren();$('local').replaceChildren();$('region').replaceChildren()
+ for(const [key,label,lo,hi] of axes){
+  slider($('sliders'),d.sliders,key,label,lo,hi)
+  if(key!=='tilt')slider($('local'),d.local_offsets,key,label,-2,2)
+ }
+ if(d.manual){
+  slider($('region'),d.manual,'gain','Zon '+Math.round(d.manual.freq)+' Hz',-6,6)
+  const remove=document.createElement('button')
+  remove.textContent='Buang penapis';remove.onclick=()=>{delete d.manual;render();save()}
+  $('region').append(remove)
+ }
+ refresh()
+}
+$('save').onclick=async()=>{
+ stop()
+ const previous=iem.sessions.at(-1)
+ const take={...structuredClone(d),session_id:crypto.randomUUID(),parent_session_id:previous?.session_id||null,
+  timestamp:new Date().toISOString(),branch_name:'utama',include_in_target:true,pinned:false,context:{},
+  sweep_peaks:[],settings:{...s},base_target_id:w.base_target_id,base:w.base.slice(),alignment:baseline}
+ iem.sessions.push(take)
+ $('save').disabled=true
+ try{await persist(w);notice('Ujian disimpan · '+iem.name);tab(false)}
+ catch(e){failure(e)}finally{$('save').disabled=false}
+}
+
+const canvas=$('graph'),g=canvas.getContext('2d')
+const hz=u=>20*1000**u
+function draw(){
+ if(!iem||!canvas.clientWidth)return
+ const width=canvas.clientWidth,height=canvas.clientHeight,r=devicePixelRatio||1
+ canvas.width=width*r;canvas.height=height*r;g.scale(r,r)
+ const raw=normalize(iem.fr_curve.raw_db,s)
+ const bank=filters(d.sliders)
+ const wet=normalize(grid.map((f,i)=>raw[i]+PEQEngine.evalFiltersDb(f,bank,audio.rate())),s)
+ const max=Math.ceil(Math.max(10,...raw.map(Math.abs),...wet.map(Math.abs))/5)*5
+ const x=f=>width*Math.log(f/20)/Math.log(1000),y=db=>10+(height-40)*(.5-db/(2*max))
+ g.font='12px system-ui'
+ for(const f of [20,100,1000,10000,20000]){
+  g.fillStyle='#2e4750';g.fillRect(x(f),0,1,height-24)
+  g.fillStyle='#aec6c8';g.fillText(f>=1000?f/1000+'k':f,Math.min(width-25,x(f)),height-6)
+ }
+ for(const db of [-max,0,max]){
+  g.fillStyle='#37515c';g.fillRect(0,y(db),width,1)
+  g.fillStyle='#aec6c8';g.fillText(db,2,y(db)-1)
+ }
+ if(zone){g.fillStyle='#82eace30';g.fillRect(x(zone[0]),0,x(zone[1])-x(zone[0]),height-24)}
+ for(const [data,color] of [[raw,'#9eacbd'],[wet,'#83edd0']]){
+  g.beginPath();g.lineWidth=2;g.strokeStyle=color
+  grid.forEach((f,i)=>g.lineTo(x(f),y(data[i])));g.stroke()
+ }
+ if(inspect){
+  g.fillStyle='#fff';g.fillRect(x(inspect),0,1,height-24);g.fillRect(0,y(at(wet,inspect)),width,1)
+ }
+ $('caption').textContent=iem.name+' · '+(w.base_target_id==='DEMO'?'DEMO':'Anggaran')
+ $('read').textContent=zone?zone.map(Math.round).join(' – ')+' Hz':inspect?Math.round(inspect)+' Hz · '+at(wet,inspect).toFixed(1)+' dB':'Kelabu · asal　Hijau · anggaran'
+ $('clear').hidden=$('manual').hidden=!zone
+}
+let drag,timeout
+const position=e=>hz(clamp((e.clientX-canvas.getBoundingClientRect().left)/canvas.clientWidth,0,1))
+canvas.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ canvas.setPointerCapture(e.pointerId)
+ drag={first:position(e),hold:false}
+ if(testing)drag.timer=setTimeout(()=>{drag.hold=true;navigator.vibrate?.(10)},350)
+}
+canvas.onpointermove=e=>{
+ if(!drag?.hold)return
+ const f=position(e)
+ if(Math.abs(Math.log2(f/drag.first))<1/48)return
+ zone=[drag.first,f].sort((a,b)=>a-b);inspect=null;drag.moved=true;draw()
+}
+function clear(){clearTimeout(timeout);zone=null;refresh()}
+canvas.onpointerup=e=>{
+ if(!drag)return
+ clearTimeout(drag.timer)
+ if(drag.moved){
+  if(audio.playing())refresh()
+  else play()
+  clearTimeout(timeout);timeout=setTimeout(clear,8000)
+ }else{inspect=position(e);clear()}
+ drag=null
+}
+canvas.onpointercancel=()=>{clearTimeout(drag?.timer);drag=null;clear()}
+$('clear').onclick=clear
+$('manual').onclick=()=>{
+ if(!zone)return
+ const [lo,hi]=zone,freq=Math.sqrt(lo*hi)
+ d.manual={type:'peaking',freq,q:clamp(freq/(hi-lo),.5,6),gain:0}
+ clear();render();save()
+}
+$('enlarge').onclick=()=>{
+ const big=$('plot').classList.toggle('big')
+ $('enlarge').textContent=big?'Kecilkan graf':'Besarkan graf';draw()
+}
+new ResizeObserver(draw).observe(canvas)
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Sokongan luar talian belum tersedia.'))
+try{
+ w=await open();await persist(w);$('work').hidden=false;bind();tab(false)
+ notice('Data disimpan pada peranti ini.')
+}catch(e){failure(e)}

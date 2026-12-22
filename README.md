@@ -146,3 +146,14 @@ Taburan bersama menggunakan 6,000 sampel tetap dengan pemberat yang dinormalkan 
 Pemilihan mengira maklumat bersama I(sampel, jawapan) bagi pasangan satu jalur. Untuk mengurangkan pengiraan, pemilihan mengumpulkan beza RMS kepada langkah 0.001 dB. Kemas kini undi menggunakan beza tanpa pembundaran tersebut. Liputan minimum, mutu petikan, soalan kawalan dan pengendalian langkau masih diambil kira. Sampel dan lengkung disimpan dalam memori sahaja. Anggaran boleh kehilangan kepelbagaian apabila pemberat tertumpu pada sedikit sampel.
 
 Jalankan `python tests/listeners.py` dengan Playwright Chromium. Setiap senario menggunakan 48 pendengar sintetik dengan dua ulangan berseed tetap. Lajur mengikut turutan ialah model, senario, ralat mutlak purata terhadap sasaran asal (dB), purata pusingan, beza mutlak purata antara ulangan (dB), jumlah draf dan jumlah pelanggaran syarat satu jalur dalam eksperimen. Semua hasil termasuk draf dikira. Simulasi menggunakan laluan pink noise tanpa memainkan audio.
+
+## Tala Target · Fasa 1
+
+[Buka Tala Target](./tala.html) atau pilih **Cuba Tala Target** pada skrin Sedia. Hos folder ini melalui HTTPS atau localhost (contohnya `python -m http.server 8000` dan buka `http://localhost:8000/tala.html`). Modul pelayar memerlukan HTTP ketika pemasangan pertama. Selepas cache siap, aplikasi boleh digunakan tanpa internet.
+
+1. Pilih 711 atau 5128 sebelum menyimpan ujian. Ketiga-tiga contoh dan rujukan berlabel DEMO ialah rekaan untuk latihan. Import rujukan sebenar dan ukuran IEM daripada jenis alat ukur yang sama. Semak sendiri asal fail tanpa label.
+2. Pilih IEM. Gunakan aras telefon rendah dan lagu rujukan yang sama. Dengar A dan B, kemudian pilih satu atau Sama. Sepuluh keputusan memberi titik mula untuk lima pelaras. Kuiz boleh dilangkau.
+3. Tekan lama dan seret graf untuk mendengar zon selama lapan saat. Ketik Aktifkan penapis manual untuk melaras zon itu. Simpan setiap ujian, kemudian muat turun sandaran JSON daripada tab IEM.
+4. Data Tala dalam IndexedDB berasingan daripada sesi DeltaTune. Fail audio tidak disimpan. Tunggu mesej pilihan disimpan sebelum menutup tab. Pulihkan sandaran Tala pada skrin IEM. Gunakan DeltaTune asal untuk sandaran lama.
+
+Fasa ini menyimpan ujian mengikut IEM. Graf hijau menganggarkan hasil penapis pada IEM semasa. Ia belum menjadi sasaran gabungan tiga IEM. Kuiz belum ditentukur pada pendengar sebenar.

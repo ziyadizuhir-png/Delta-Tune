@@ -420,3 +420,34 @@ body>header,.response{background:#0c1011f7;border-color:var(--edge)}
 .extraActions{flex-wrap:wrap;justify-content:space-between}
 #addTrack{flex:1;background:#17392e;border-radius:12px;padding:6px 10px}
 #extraBox :is(#clearTracks,.extraTrack button:last-child){color:var(--sub)}
+
+/* Tala Target, scoped so the original player keeps its geometry. */
+.talaLink{display:block;padding:12px;color:#67e8f9}
+.tala{margin:0;background:#0a1419;color:#eff7f6;font:16px/1.48 system-ui,sans-serif;color-scheme:dark;min-height:100dvh;overflow-x:hidden}
+.tala *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.tala [hidden]{display:none!important}
+.tala main,.tala nav{max-width:640px;margin:auto;padding:calc(15px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(104px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+.tala header,.tala .row,.tala nav{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tala header{font-size:20px;letter-spacing:-.5px}
+.tala h1{font-size:clamp(28px,8vw,40px);letter-spacing:-1px;line-height:1.08;margin:10px 0}
+.tala h2{font-size:18px}
+.tala p,.tala output{font-size:14px;color:#b6cbcf}
+.tala output,.tala small,.tala a{color:#7fe8cd}
+.tala small{font-weight:bold;letter-spacing:1px}
+.tala .card{background:#112329;border:1px solid #253b41;padding:15px;border-radius:20px;margin:14px 0}
+.tala :is(button,input,select,summary,a){font:inherit;cursor:pointer;min-width:44px;min-height:44px;accent-color:#81eace}
+.tala :is(button,input,select){background:#1c333c;color:inherit;border:1px solid #35505b;border-radius:13px;padding:10px;width:100%;margin:5px 0}
+.tala button{font-weight:600}
+.tala :disabled{opacity:.56}
+.tala button.go,.tala button[aria-pressed=true]{background:#83edd0;color:#092529;border-color:transparent}
+.tala :is(a,summary){padding:11px 0;font-size:15px}
+.tala label{display:block;margin-top:12px}
+.tala nav{position:fixed;inset:auto 0 0;padding-top:9px;padding-bottom:calc(10px + env(safe-area-inset-bottom));background:#0a1419fa;border-top:1px solid #28424a}
+.tala nav>*{flex:1;text-align:center}
+.tala input[type=range]{padding:0;touch-action:pan-y}
+.tala .step{width:46px;flex:none;font-size:20px}
+.tala canvas{width:100%;display:block;height:216px;touch-action:pan-y}
+.tala #enlarge{width:110px;font-size:14px}
+.tala #plot.big{position:fixed;inset:0;margin:0;z-index:3;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.tala .big canvas{height:65dvh}
+.tala #notice{color:#ffd494;position:sticky;top:0;background:#0a1419;z-index:2}
