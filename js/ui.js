@@ -195,6 +195,7 @@ async function handleAudioFile(file) {
   if (!file) return;
   const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(file.name);
   if (!isAudio) { showToast('Sila pilih fail audio.', 'amber'); return; }
+  cancelClipAnalysis?.();
   const token = ++analysisToken;state.analyzing=true;refreshSetup();
   if(state.isPlaying)stopAudio();state.customBuffer=null;state.bandClips=null;state.qualityGrid=null;
   renderClipPreview();

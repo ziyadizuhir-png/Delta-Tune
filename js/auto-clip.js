@@ -33,7 +33,11 @@ async function extractFrames(buffer, onProgress, isStale) {
   const hop = baseHop * srScale;
   const F = Math.floor((n - acFft) / hop) + 1;
   if (F < 16) return null;
-  const ch0 = buffer.getChannelData(0), ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+  let ch0, ch1, origin=0;
+  if(!buffer.read){
+    ch0=buffer.getChannelData(0);
+    if(buffer.numberOfChannels>1)ch1=buffer.getChannelData(1);
+  }
   const hann = new Float32Array(acFft);
   for (let i = 0; i < acFft; i++) hann[i] = 0.5 * (1 - Math.cos(2 * Math.PI * i / (acFft - 1)));
   const halfN = acFft >> 1;
@@ -62,9 +66,17 @@ async function extractFrames(buffer, onProgress, isStale) {
     }
     const peak=Math.max(...out);return Array.from(out,v=>peak>1e-12?v/peak:0);
   }
-  const PAir = new Float32Array(F), re = new Float32Array(acFft), im = new Float32Array(acFft);
+  const PAir = new Float32Array(F);
+  const {re,im,run}=buffer.createFFT?.(acFft)??{
+    re:new Float32Array(acFft),im:new Float32Array(acFft),run:fftRadix2
+  };
   for (let f = 0; f < F; f++) {
-    const off = f * hop;
+    // Include overlap for the last window in each batch.
+    if(buffer.read && f%128===0){
+      origin=f*hop;
+      [ch0,ch1]=await buffer.read(origin,acFft+(Math.min(128,F-f)-1)*hop);
+    }
+    const off = f * hop-origin;
     if (ch1) {
       for (let i = 0; i < acFft; i++) {
         const a = ch0[off + i], b = ch1[off + i], w = hann[i];
@@ -74,7 +86,7 @@ async function extractFrames(buffer, onProgress, isStale) {
     } else {
       for (let i = 0; i < acFft; i++) { re[i] = ch0[off + i] * hann[i]; im[i] = 0; }
     }
-    fftRadix2(re, im);
+    run(re,im);
     const row=Math.floor(f/block)*LOG_GRID_N;
     let airPower=0;
     for(let k=1;k<=endBin;k++){
@@ -101,7 +113,7 @@ async function extractFrames(buffer, onProgress, isStale) {
     }
     PAir[f]=airOct>0?airPower/airOct:P[5][f];
     if ((f & 127) === 127) {
-      onProgress(0.82 * f / F); await yieldUI();
+      onProgress(0.82 * f / F); if(!buffer.read)await yieldUI();
       if (isStale()) return null;
     }
   }
@@ -186,7 +198,55 @@ function bandReasonTag(b, f) {
   return best;
 }
 
-async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => false) {
+let cancelClipAnalysis=null;
+async function analyzeSongClips(buffer,onProgress=()=>{},isStale=()=>false){
+  if(isStale())return null;
+  if(typeof Worker==='function' && location.protocol!=='file:'){
+    try{
+      return await new Promise((resolve,reject)=>{
+        const worker=new Worker('js/clip-worker.js');
+        const channels=Math.min(2,buffer.numberOfChannels);
+        let timer;
+        function finish(result,error){
+          clearTimeout(timer);
+          worker.terminate();
+          if(cancelClipAnalysis===cancel)cancelClipAnalysis=null;
+          if(error)reject(error);else resolve(result);
+        }
+        const cancel=()=>finish(null);
+        cancelClipAnalysis=cancel;
+        function watch(){
+          clearTimeout(timer);
+          timer=setTimeout(()=>finish(null,Error('Auto-Clip timeout')),30000);
+        }
+        worker.onerror=e=>{e.preventDefault();finish(null,Error(e.message))};
+        worker.onmessageerror=()=>finish(null,Error('Auto-Clip message'));
+        worker.onmessage=({data})=>{
+          if(isStale())return cancel();
+          watch();
+          try{
+            if(data.type==='progress')onProgress(data.p);
+            else if(data.type==='read'){
+              const chunks=Array.from({length:channels},(_,i)=>{
+                const chunk=new Float32Array(data.count);
+                buffer.copyFromChannel(chunk,i,data.start);
+                return chunk;
+              });
+              worker.postMessage(chunks,chunks.map(x=>x.buffer));
+            }else if(data.type==='done')finish(data.result);
+            else finish(null,Error(data.message));
+          }catch(e){finish(null,e)}
+        };
+        watch();
+        try{worker.postMessage({sampleRate:buffer.sampleRate,length:buffer.length,
+          duration:buffer.duration,numberOfChannels:channels})}catch(e){finish(null,e)}
+      });
+    }catch(e){console.warn('Auto-Clip fallback',e)}
+  }
+  return isStale()?null:analyzeClipsLocal(buffer,onProgress,isStale);
+}
+
+async function analyzeClipsLocal(buffer, onProgress = () => {}, isStale = () => false) {
   const sr = buffer.sampleRate, dur = buffer.duration, defLen = Math.min(11, Math.max(4, dur * .4));
   if (dur < .8) {
     const full = { start:0, end:dur, score:0, suitability:null, reason:'Lagu pendek — kesesuaian belum disahkan' };
@@ -312,7 +372,11 @@ async function analyzeSongClips(buffer, onProgress = () => {}, isStale = () => f
         let voice=1;
         if(b===3){
           const mid=clamp((pMR[3][hi]-pMR[3][lo])/n);
-          const center=stereoActive?clamp((mid-.45)/.5):.55;
+          // Prefer a centered onset too, so an instrumental lead-in
+          // cannot win solely from the transition into a centered passage.
+          const first=Math.min(hi,lo+Math.max(1,Math.round(.5*fps)));
+          const onset=clamp((pMR[3][first]-pMR[3][lo])/(first-lo));
+          const center=stereoActive ? .8*clamp((mid-.45)/.5)+.2*clamp((onset-.45)/.5):.55;
           const articulation=clamp((pVM[hi]-pVM[lo])/(n*3));
           const shape=clamp((shape9[hi]-shape9[lo])/n);
           voice=.18+.34*center+.24*articulation+.24*shape;

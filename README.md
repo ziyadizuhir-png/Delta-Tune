@@ -90,3 +90,11 @@ Setiap kali fail aplikasi berubah, naikkan nombor versi cache dalam sw.js dan te
 ## Lesen
 
 © 2026 ziyadizuhir-png. [Lesen kegunaan peribadi](LICENSE) membenarkan penggunaan dan pengubahsuaian persendirian tanpa tujuan komersial. Pengedaran semula, pengehosan awam salinan dan penggunaan komersial memerlukan kebenaran bertulis, tertakluk kepada pengecualian dalam lesen. [Tailwind CSS](THIRD_PARTY_NOTICES.md) menggunakan lesen MIT.
+
+## Auto-Clip dalam Web Worker
+
+Pada HTTPS atau localhost, Auto-Clip menghantar sehingga 128 bingkai FFT setiap kelompok ke satu Worker. Audio kekal pada peranti. Menukar lagu menghentikan Worker sebelumnya. Jika WebAssembly disekat, Worker menggunakan FFT JavaScript. Jika Worker gagal atau halaman dibuka melalui file://, analisis berjalan pada halaman seperti dahulu.
+
+Versi ini membetulkan pendaraban kompleks FFT JavaScript untuk Auto-Clip dan penjana pink noise. Pemilihan vokal stereo turut mengambil kira kedudukan suara di tengah pada setengah saat pertama. Klip baharu boleh berbeza daripada versi terdahulu. Sesi lama kekal seperti disimpan.
+
+Fail js/fft-binary.js sudah disediakan untuk penggunaan luar talian. Selepas menyunting dsp/fft.wat, jalankan `sh dsp/build.sh` dengan wat2wasm daripada WABT 1.0.39 dalam PATH. Jalankan `python tests/worker.py` dengan Playwright dan Chromium untuk menyemak spektrum, kesetaraan keputusan, pembatalan dan laluan sandaran.

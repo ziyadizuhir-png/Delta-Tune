@@ -46,7 +46,7 @@ const macroFocus=['Imbangan nada','Kekuatan bes','Vokal dan muzik'];
 const macroCues=['Bandingkan bunyi hangat dengan bunyi cerah.','Fokus pada berat dan hentakan bes.','Dengar suara penyanyi berbanding bes dan simbal.'];
 const bandFocus=['Getaran paling dalam','Hentakan dram dan gitar bes','Ketebalan suara dan gitar','Nada utama suara penyanyi','Kejelasan dan jarak vokal','Desis dan kilauan simbal'];
 const noiseFocus=['Getaran rendah yang dalam','Bunyi rendah yang berat','Ketebalan bunyi','Kepadatan bunyi di bahagian tengah','Kejelasan bunyi pertengahan tinggi','Desiran halus bernada tinggi'];
-for(const box of document.querySelectorAll('[data-ear-guide]')){
+if(typeof document!=="undefined")for(const box of document.querySelectorAll('[data-ear-guide]')){
  box.innerHTML='<p>Pilih satu bunyi yang mudah diikuti dalam lagu. Dengar bahagian yang sama setiap kali bertukar sampel.</p><div class="tones">'+BANDS.map((band,i)=>{
  const [title,cue,detail]=earTerms[i];
  return `<article><header><strong>${band.name}</strong><small>${band.fLo}–${band.fHi} Hz</small></header><h4>${title}</h4><p>${cue}</p><p>${detail}</p></article>`;
@@ -117,7 +117,7 @@ function fftRadix2(re, im) {
       for (let j = 0, tw = 0; j < half; j++, tw += step) {
         const wRe = cos[tw], wIm = sin[tw], k = i + j, l = k + half;
         const vRe = re[l] * wRe - im[l] * wIm;
-        const vIm = re[l] * wRe + im[l] * wIm;
+        const vIm = re[l] * wIm + im[l] * wRe;
         re[l] = re[k] - vRe; im[l] = im[k] - vIm;
         re[k] += vRe; im[k] += vIm;
       }
