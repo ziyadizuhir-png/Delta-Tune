@@ -18,7 +18,13 @@ function reviewSession(){
  const probes=state.sensitivityV5.filter(x=>!x.weak&&!x.skip && x.gain===3);
  const hits=probes.filter(x=>x.correct).length;
  const weak=state.weakTrials.reduce((s,x)=>s+x,0);
+ // Compare sequential predictions against uniform A/B/TIE responses.
+ // This is a heuristic with adaptive trials, not a significance test.
+ const predicted=evidence.filter(x=>x.prediction>0&&Number.isFinite(x.prediction));
+ const poorFit=!state.refining&&predicted.length>=NB*2&&
+   predicted.reduce((sum,x)=>sum+Math.log(3*x.prediction),0)<-Math.log(10);
  const flags=[];
+ if(poorFit)flags.push('Corak pilihan sukar diramal');
  if(state.overlap9)flags.push('Semakan akhir berkongsi sebahagian petikan ujian');
  if(state.skips7)flags.push('Tak dapat bezakan · '+state.skips7+' pusingan A/B');
  if(state.uncertainV5>=4)flags.push('Banyak ulangan dengar. Rehat jika penat');
@@ -36,7 +42,7 @@ function reviewSession(){
  if(state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey()))flags.push('Keadaan ujian berubah');
  if(state.finalVote==='stock')flags.push('Bunyi asal lebih disukai');
  if(state.finalVote==='tie')flags.push('Tiada kelebihan jelas berbanding bunyi asal');
- return {decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
+ return {poorFit,decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
 }
 function calcConfidenceScore(counts=state.bandTrialCounts){
  if(!state.posteriorStats?.length)return null;
@@ -52,11 +58,11 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
  if(d.biased)reliability *= (d.passed===2 && !d.failures) ? .90 : .35;
  let quality=Math.round(estimate*reliability);
  const repeatIssue=d.valid<2||d.passed<d.valid;
- if(!state.refining&&[repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
+ if(!state.refining&&[d.poorFit,repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
  const focused=state.focusBand!=null;
  if(!d.validation||(!state.detailOnly&&(d.indeterminate||d.evidenceCount<(focused?2:3)))||(!state.refining&&coverage<.66))quality=Math.min(49,quality);
  if(!state.refining&&d.valid===2&&!d.passed)quality=Math.min(50,quality);
- return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-10'};
+ return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-11'};
 }
 
 // Always let the listener opt into preview after hearing the original.

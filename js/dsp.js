@@ -1,5 +1,5 @@
 /**
- * DeltaTune v5.0 Beta 10 — Psychoacoustic Quick Precision + APRE Adaptive Reconstruction + Non-Linear AutoEQ
+ * DeltaTune v5.0 Beta 11 — Psychoacoustic Quick Precision + APRE Adaptive Reconstruction + Non-Linear AutoEQ
  * Quick Precision v2: adaptive expected information gain, balanced band coverage, posterior persistence.
  * APRE v1.1: weighted absolute reconstruction (FR@1kHz + preference delta); heuristic reliability weights, not empirically validated.
  * 6 psychoacoustic bands • Bayesian 1D posterior • Auto-Clip v4 • 240-pt FR • LM 10-band PEQ • FFT Pink Noise

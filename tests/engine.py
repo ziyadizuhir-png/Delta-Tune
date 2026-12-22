@@ -45,7 +45,7 @@ with sync_playwright() as w:
  }""",int(sys.argv[1]) if len(sys.argv)>1 else 20)
  print(result,flush=True)
  if '--baseline' in sys.argv:sys.exit()
- assert all(x[2]<=30 for x in result.values())
+ assert all(x[2]<=28 for x in result.values())
  assert result['consistent'][4]<1 and result['flat'][4]<1
  assert result['consistent'][3]==2 and result['consistent'][0]==0
  assert all(result[x][0]==4 for x in ['A','B','skip','tie'])

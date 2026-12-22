@@ -64,7 +64,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.bandTrialCounts = counts;
     existing.sensitivityV5=[...(state.sensitivityV5||[])];
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
-    existing.testEngine = 'guided-v10'; existing.apreVersion = 1;
+    existing.testEngine = 'guided-v11'; existing.apreVersion = 1;
     selectSaved(existing);
     state.hasUnsavedTestRun = false;
     persistSessions(); return;
@@ -86,7 +86,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
-    testEngine: fromTestRun ? 'guided-v10' : 'manual-profile',
+    testEngine: fromTestRun ? 'guided-v11' : 'manual-profile',
     apreVersion: 1,
   };
   state.sessions.unshift(session);

@@ -22,6 +22,10 @@ with sync_playwright() as w:
  check(score()===q&&observationStrength(0,false)===1,'ABC isolated from preference');
  check(bestPair(0).spread>=2.5,'weak probe spread');
  state.finalVote='stock';state.uncertainV5=6;check(score()===q,'preference/replays');
+ state.trialLog.forEach(x=>x.prediction=.2);
+ state.controls=[true,true];check(reviewSession().poorFit&&score()>=75,'poor fit alone');
+ state.controls=[true,false];check(score()<55,'poor fit with control mismatch');
+ state.trialLog.forEach(x=>delete x.prediction);
  state.controls=[false,false];check(score()<55,'double failure');
  state.controls=[null,true];check(score()>=75,'skip');
  state.controls=[false,false];state.deltas=[3,-2,1,2,-3,2];state.runName='Draft';state.runPeak=[];state.runRig='5128';

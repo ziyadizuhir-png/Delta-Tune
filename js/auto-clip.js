@@ -453,10 +453,29 @@ function currentSpecWeights() {
 const ck = c => c.start.toFixed(2) + '_' + c.end.toFixed(2);
 // Rank the audible windows by spectral contrast after removing the level difference.
 // This is an estimate for selection only. matchExcerpt measures the rendered buffer.
+// Prefer a different audible passage, scored over the actual guided duration.
+function alternateExcerpt(r){
+ if(state.source!=='file'||!state.autoClip||!r.clip9)return null;
+ const b=r.bandIdx,seconds=minimumListeningMs()/1000;
+ const grid=state.qualityGrid?.[b]?.[seconds];
+ const alts=state.bandClipAlts?.[b]||[];
+ let best=null;
+ for(const [index,c] of alts.entries()){
+   const windows=b===3?[c]:(c.global9||c.windows||[]).filter(w=>w.seconds===seconds);
+   for(const w of windows){
+     const quality=grid?.[Math.round(w.start*5)]??w.quality??w.suitability;
+     if(!(quality>=.25)||Math.abs(w.start-r.clip9.start)<seconds||w.start+seconds+.06>state.customBuffer.duration)continue;
+     const score=quality*(.5+(w.score||0));
+     if(!best||score>best.score)best={start:w.start,end:w.end,index,quality,score};
+   }
+ }
+ return best;
+}
 function auditionWindow(r){
  const b=r.bandIdx, sr=state.customBuffer.sampleRate, seconds=minimumListeningMs()/1000;
  if(r.phase==='catch'&&state.catchTrialState.sourceTrial?.window7&&state.catchTrialState.sourceTrial.context===stimulusKey())
-   return r.window7=state.catchTrialState.sourceTrial.window7;
+   return r.window7={...state.catchTrialState.sourceTrial.window7,start:state.catchTrialState.sourceTrial.clip9?.start??state.catchTrialState.sourceTrial.window7.start};
+ if(r.alternate)return r.window7=r.alternate;
  const selected=state.bandClips[b],alts=state.bandClipAlts?.[b]||[selected];
  if(b===3){
    const index=r.vocalIndex??(state.bandAltIdx[3]||0);
@@ -464,14 +483,14 @@ function auditionWindow(r){
    const w=clip.windows?.find(x=>x.seconds===seconds);
    return r.window7={start:clip.start,end:clip.end,quality:w?.quality??clip.suitability,score:clip.score};
  }
- const key=[state.trackSerial,b,seconds,selected.start,r.retry7||0].join('/');
+ const key=[state.trackSerial,b,seconds,selected.start].join('/');
  if(r.window7?.cache===key)return r.window7;
  const power=(main,fine)=>LOG_FREQS.map(f=>10**((PEQEngine.evalBandsDb(f,main,sr)+fineAt(f,fine,sr))/10));
  const a=power(state.profileA,r.fineA),d=power(state.profileB,r.fineB),k=kSpectrum(sr);
  const candidates=[];
  for(const clip of alts){
-   if(state.bandAltIdx?.[b] && clip!==selected && !r.retry7)continue;
-   for(const win of ((!state.bandAltIdx?.[b]||r.retry7)?clip.global9:clip.windows)||[]){if(win.seconds!==seconds)continue;
+   if(state.bandAltIdx?.[b] && clip!==selected)continue;
+   for(const win of (!state.bandAltIdx?.[b]?clip.global9:clip.windows)||[]){if(win.seconds!==seconds)continue;
    let ea=0,eb=0;
    win.spec.forEach((v,i)=>{ea+=v*k[i]*a[i];eb+=v*k[i]*d[i]});
    let contrast=0;
@@ -485,8 +504,7 @@ function auditionWindow(r){
  }
  candidates.sort((x,y)=>y.score-x.score);
  if(!candidates.length)return selected;
- const alternate=candidates.find(x=>Math.abs(x.start-candidates[0].start)>=seconds);
- return r.window7=(r.retry7&&alternate)||candidates[0];
+ return r.window7=candidates[0];
 }
 function heardInterval(clip,seconds){
  const start=clip.start+(state.autoClip ? .06:0);
@@ -520,7 +538,7 @@ function getDesiredFileClip(){
     start=best/10;
    }
  }
- if(r.bandIdx!==3&&state.autoClip&&d>=12&&start>d-12&&(!activity||activity[Math.floor((d-12)*10)+40]-activity[Math.floor((d-12)*10)]>=34))start=d-12;
+ if(!r.alternate&&r.phase!=='catch'&&r.bandIdx!==3&&state.autoClip&&d>=12&&start>d-12&&(!activity||activity[Math.floor((d-12)*10)+40]-activity[Math.floor((d-12)*10)]>=34))start=d-12;
  const end=state.autoClip?Math.min(d,start+len):d;
  const clip={start,end,key:ck({start,end}),cache:key};
  if(state.autoClip&&r.bandIdx>=0){

@@ -1,4 +1,4 @@
-"""Beta 10 integrasi UI sebenar dan fixture posterior. Jalankan dari akar repo."""
+"""Beta 11 integrasi UI sebenar dan fixture posterior. Jalankan dari akar repo."""
 import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -98,11 +98,11 @@ with sync_playwright() as w:
       stopAudio();check(!canSubmitChoice(),'early pause');
       ready();updateDwellUI();check(!chooseABtn.disabled&&canSubmitChoice(),'paused ready');
       chooseABtn.click();check(state.roundCount===1,'paused vote');
-      state.sessions=[{id:'other',name:'other',deltas:[4,0,0,0,0,0],fine:[1,0,0]}];state.selectedSessionIds=['other'];
+      const priorDelta=state.deltas[0];state.sessions=[{id:'other',name:'other',deltas:[4,0,0,0,0,0],fine:[1,0,0]}];state.selectedSessionIds=['other'];
       goToStep(3);adjust.open=true;
       check(!document.querySelector('[data-tweak-band]'),'no edit UI');
       tweakBandDelta(0,.5);navigate(2);
-      check(state.deltas[0]===0&&state.fine[0]===0&&state.sessions[0].deltas[0]===4,'unchanged');
+      check(state.deltas[0]===priorDelta&&state.fine[0]===0&&state.sessions[0].deltas[0]===4,'unchanged');
       hide();check(!state.isPlaying&&!canSubmitChoice(),'hidden');
     """)
     run('refining, original notch, FR, storage retry and legacy',"""
@@ -183,6 +183,12 @@ with sync_playwright() as w:
       state.source='file';state.customBuffer=audioCtx.createBuffer(1,sr*24,sr);
       state.customBuffer.getChannelData(0).fill(.02);state.autoClip=false;
       startBlindTest(false,true);
+      check(state.phase==='macro'&&srcNode.buffer===state.customBuffer,'music first');
+      for(let i=0;i<3;i++){ready();submitChoice('TIE')}
+      const band=state.currentTrial.bandIdx;
+      ready();submitChoice('SKIP');
+      check(isSensitivityTrial()&&state.currentTrial.bandIdx===band,'adaptive probe');
+      const used=state.used9.length;
       const pink=srcNode.buffer;
       check(pink===pinkBuf&&trialLevels.has(state.currentTrial)&&!playing9,'pink match');
       const seen=new Set();
@@ -191,14 +197,47 @@ with sync_playwright() as w:
       }
       check(canSubmitChoice()&&seen.size===3,'timed pass');
       check(skip7.getBoundingClientRect().bottom<=innerHeight,'mobile voting');
-      for(let i=0;i<6;i++){ready();submitChoice('SKIP')}
-      check(state.phase==='macro'&&srcNode.buffer===state.customBuffer&&!state.used9.length,'music handoff');
+      ready();submitChoice('SKIP');
+      check(state.phase==='band'&&state.currentTrial.bandIdx===band&&srcNode.buffer===state.customBuffer&&state.used9.length===used,'music handoff');
       const node=srcNode;ready();setActiveSide('B');check(srcNode===node,'free switch');
-      undoRound();check(isSensitivityTrial()&&srcNode.buffer===pink&&!playing9,'undo transition');
+      check(state.sensitivityV5.length===1&&state.currentTrial.retrying,'probe recorded');
       check(state.sensitivityV5.every(x=>x.source==='pink'&&!x.weak),'isolated evidence');
+      undoRound();check(isSensitivityTrial()&&srcNode.buffer===pink&&!playing9&&!state.sensitivityV5.length,'undo transition');
+      ready();submitChoice(state.currentTrial.odd);
+      check(state.currentTrial.bandIdx===band&&state.sensitivityV5[0].correct,'re-answer probe');
       stopAudio();
     """)
 
+    run('weak clip replacement, probe cap and pending controls',"""
+      const sr=audioCtx.sampleRate;
+      state.source='file';state.customBuffer=audioCtx.createBuffer(1,sr*24,sr);
+      state.customBuffer.getChannelData(0).fill(.02);state.autoClip=true;
+      state.bandClipAlts=BANDS.map(()=>[0,10].map(start=>({start,end:start+12,suitability:start?.9:.1})));
+      state.bandClips=state.bandClipAlts.map(x=>x[0]);
+      state.qualityGrid=BANDS.map(()=>({4:Array.from({length:121},(_,i)=>i>=50?.9:.1)}));
+      startBlindTest(false,true);stopAudio();
+      state.phase='band';initPosteriors();
+      const original=chooseNextBand;chooseNextBand=()=>3;prepareRound();
+      check(state.currentTrial.clip9.start===0,'first vocal');
+      const before=JSON.stringify(state.posteriors);
+      ready();submitChoice('SKIP');
+      check(state.phase==='band'&&state.currentTrial.clip9.start===10&&!state.sensitivityV5.length,'alternate before ABC');
+      check(weakBand(3,state.currentTrial)===false&&before===JSON.stringify(state.posteriors),'no preference from skip');
+      undoRound();check(!state.pendingRetry&&state.currentTrial.clip9.start===0,'undo alternate');
+      state.currentTrial.clip9.quality=.9;state.controlAt=1;
+      ready();submitChoice('SKIP');
+      check(state.phase==='control'&&state.pendingRetry.probe,'control reserved');
+      ready();submitChoice('TIE');check(isSensitivityTrial(),'resume probe');
+      ready();submitChoice(state.currentTrial.odd);
+      check(state.currentTrial.clip9.start===10&&before===JSON.stringify(state.posteriors),'probe never changes EQ');
+      ready();submitChoice('SKIP');chooseNextBand=original;
+      check(!state.pendingRetry&&state.omitted8[3]===2,'retry limit');
+      state.sensitivityV5=Array(4).fill({band:3,gain:3,correct:true});
+      planRetry({bandIdx:2,spread:1.75,clip9:{start:0,quality:.9}});
+      check(!state.pendingRetry.probe&&state.pendingRetry.minSpread===2.75,'global cap');
+      state.pendingRetry=null;state.indivTrials=16;planRetry({bandIdx:0});
+      check(!state.pendingRetry,'last slot');
+    """)
     run('selective refinement and optional treble',"""
       selectSource('pink');initPosteriors();state.posteriors=BANDS.map(()=>makePrior(0,1,.01));state.posteriorStats=state.posteriors.map(posteriorMeanSd);
       const old={id:'sel',name:'Focus',deltas:zeros(),posteriorStats:state.posteriorStats,

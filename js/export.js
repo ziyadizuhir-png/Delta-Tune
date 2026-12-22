@@ -29,7 +29,7 @@ function buildExportText() {
       ? `EQ untuk ${targetIem?.name || 'IEM sasaran'} (${state.peqFitMode === 'auto10' ? 'AutoEQ 10-jalur LM' : '6-jalur LM'}, RMSE ${fit ? fit.rmse10k.toFixed(2) : '—'} dB)`
       : 'Delta';
     const lines = [
-      `# DeltaTune v5.0 Beta 10 Personal EQ (${modeLabel}${roundedNotches.length ? ' + Treble Notch' : ''})`,
+      `# DeltaTune v5.0 Beta 11 Personal EQ (${modeLabel}${roundedNotches.length ? ' + Treble Notch' : ''})`,
       `# Frekuensi reka bentuk eksport parametrik: ${sr} Hz`,
       `Preamp: ${preamp.toFixed(1)} dB`
     ];

@@ -31,7 +31,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return !state.refining ? 30 : state.focusBand!=null ? 5 : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { return !state.refining ? 28 : state.focusBand!=null ? 5 : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
  const r=state.currentTrial;
@@ -96,7 +96,7 @@ function stimulusKey(){
 }
 function initChecks(){
  state.overlap9=false;state.used9=[];state.omitted8=zeros();state.skips7=0;state.control=null;state.controls=[];state.secondControl=9+Math.floor(Math.random()*2);state.lapse6=.04;state.fine=fine0();state.candidate=fine0();state.fineQueue=[];state.fineTested=[];state.controlAt=4+Math.floor(Math.random()*2);state.detailAccepted=null;state.extraBands=[];
- state.checks=[];state.finalVote=null;state.weakTrials=zeros();state.retries=0;
+ state.checks=[];state.finalVote=null;state.weakTrials=zeros();state.pendingRetry=null;
  state.passOrder=[];state.trialContext=stimulusKey();
 }
 function nextCheck(){
@@ -376,17 +376,12 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   state.intensity=1;$('intensitySlider').value=100;$('intensityVal').textContent='100%';
   state.hasUnsavedTestRun = true;
   state.sensitivityV5 = extra ? [...(state.sessions.find(x=>x.id===state.lastSavedSessionId)?.sensitivityV5||[])] : [];
-  state.screenOrder=BANDS.map((_,i)=>i);
-  for(let i=NB-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    [state.screenOrder[i],state.screenOrder[j]]=[state.screenOrder[j],state.screenOrder[i]];
-  }
-  state.probeIdxV5=0; state.heardMsC=0; state.uncertainV5=0;initChecks();
+  state.heardMsC=0; state.uncertainV5=0;initChecks();
   if (!extra) {
     state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
     state.deltas = zeros(); state.history = [];
     state.refining = false; state.lastSavedSessionId = null;
-    state.phase = 'sensitivity'; state.macroIdx = 0;
+    state.phase = 'macro'; state.macroIdx = 0;
   } else {
     state.refining = true; state.history = [];
     state.phase = 'band'; state.macroIdx = 3;
@@ -488,8 +483,10 @@ function chooseNextBand() {
   }
   return best;
 }
-function setPairForBand(bandIdx) {
-  const {spread,center}=bestPair(bandIdx);
+function setPairForBand(bandIdx,retry=null) {
+  const pair=bestPair(bandIdx);
+  const spread=Math.max(pair.spread,retry?.minSpread||0);
+  const center=Math.max(-9+spread,Math.min(9-spread,pair.center));
   const flip = Math.random() < .5 ? 1 : -1;
   const a = [...state.deltas], b = [...state.deltas];
   a[bandIdx] = center + flip * spread; b[bandIdx] = center - flip * spread;
@@ -497,7 +494,20 @@ function setPairForBand(bandIdx) {
   state.profileB = b.map(v => Math.max(-9, Math.min(9, v)));
   return { spread, flip, gA: state.profileA[bandIdx], gB: state.profileB[bandIdx] };
 }
+// A skip supplies no preference. Reserve one more band slot, never a second retry.
+function planRetry(r){
+  const band=r.bandIdx;
+  if(state.refining||state.indivTrials>=16||state.omitted8[band]>=2)return;
+  const weak=weakBand(band,r);
+  const alternate=alternateExcerpt(r);
+  const probe=!weak && state.sensitivityV5.length<4;
+  state.pendingRetry={band,alternate,probe,spread:r.spread,
+    minSpread:!probe&&!alternate?Math.min(4.5,r.spread+1):0};
+}
 function prepareRound() {
+  // Pending work survives an intervening control or reversed comparison.
+  const retry=state.pendingRetry;
+  if(state.phase==='band'&&retry?.probe)state.phase='sensitivity';
   if (state.phase === 'band' && !state.posteriors.length) initPosteriors(false);
   let r;
   if(state.phase==='detail')r=detailRound();
@@ -516,25 +526,24 @@ function prepareRound() {
     state.profileA = pair[0]; state.profileB = pair[1];
     r = { phase:'macro', macroIdx:state.macroIdx, axis:axis.name, amp:axis.amp, vec:[...axis.vec], flip, bandIdx:-1, spread:axis.amp };
   } else if(state.phase==='sensitivity'){
-    const task=state.screenOrder[state.probeIdxV5];
-    const bandIdx=task.band??task, gain=task.gain??3;
+    const bandIdx=retry.band, gain=3;
     const odd=['A','B','C'][Math.floor(Math.random()*3)],sign=Math.random()<.5?-1:1;
-    state.autoLevel=true;setAutoLevelBtn();state.profileA=[...state.deltas]; state.profileB=[...state.deltas];
-    const base=Math.max(-9+gain,Math.min(9-gain,state.deltas[bandIdx]));state.profileA[bandIdx]=base;state.profileB[bandIdx]=base+sign*gain;
-    r={phase:'sensitivity',bandIdx,odd,gain,sign,retry7:task.retry||0};
+    state.autoLevel=true;setAutoLevelBtn();
+    state.profileA=zeros();state.profileB=zeros();state.profileB[bandIdx]=sign*gain;
+    r={phase:'sensitivity',bandIdx,odd,gain,sign};
   } else if (state.phase === 'catch') {
     const src = state.catchTrialState.sourceTrial;
     if (!src) { state.catchTrialState.done = true; state.catchTrialState.scheduled = false; state.phase = 'band'; return prepareRound(); }
     state.profileA = [...src.profileB]; state.profileB = [...src.profileA];
     r = { phase:'catch', bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
   } else {
-    const bandIdx = chooseNextBand(), pair = setPairForBand(bandIdx);
-    r = { phase:'band', bandIdx, ...pair }; state.lastBandIdx = bandIdx;
+    const bandIdx=retry?.band??chooseNextBand(),pair=setPairForBand(bandIdx,retry);
+    state.pendingRetry=null;
+    r = { phase:'band', bandIdx, ...pair, alternate:retry?.alternate, retrying:!!retry }; state.lastBandIdx = bandIdx;
   }
   r.fineA??=state.fine;r.fineB??=state.fine;
-  if(r.phase==='band')r.retry7=state.omitted8[r.bandIdx];
   r.id = 'trial_' + state.roundCount + '_' + Math.floor(Math.random() * 1e6);
-  if(r.bandIdx===3&&state.bandAltIdx)r.vocalIndex=state.bandAltIdx[3]||0;
+  if(r.bandIdx===3&&state.bandAltIdx)r.vocalIndex=r.alternate?.index??state.bandAltIdx[3]??0;
   state.currentTrial = r;resetPass();state.activeSide=state.passOrder[0]||state.activeSide;$('unsureV5').textContent=r.phase==='sensitivity'?'↻ Ulang A/B/C':'↻ Ulang A/B';
   state.heardMsC=0;
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = '';
@@ -546,7 +555,7 @@ function snapshotBlindState() {
   return {
     used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
     enrich:{controls:[...state.controls],omitted8:[...state.omitted8],skips7:state.skips7,fine:[...state.fine],candidate:[...state.candidate],extraBands:[...state.extraBands],fineQueue:[...state.fineQueue],fineTested:[...state.fineTested],detailAccepted:state.detailAccepted,control:state.control,lapse6:state.lapse6},
-    screenOrder:[...state.screenOrder],checks:[...state.checks],weakTrials:[...state.weakTrials],retries:state.retries,finalVote:state.finalVote,uncertain:state.uncertainV5,
+    pendingRetry:state.pendingRetry,checks:[...state.checks],weakTrials:[...state.weakTrials],finalVote:state.finalVote,uncertain:state.uncertainV5,
     deltas:[...state.deltas], posteriors:state.posteriors.map(p => new Float64Array(p)), posteriorStats:state.posteriorStats.map(x => ({...x})),
     phase:state.phase, macroIdx:state.macroIdx, indivTrials:state.indivTrials,  lastBandIdx:state.lastBandIdx, bandTrialCounts:[...(state.bandTrialCounts || zeros())],
     catchTrialState:{ ...state.catchTrialState, sourceTrial:state.catchTrialState.sourceTrial ? { ...state.catchTrialState.sourceTrial, profileA:[...state.catchTrialState.sourceTrial.profileA], profileB:[...state.catchTrialState.sourceTrial.profileB] } : null },
@@ -554,7 +563,7 @@ function snapshotBlindState() {
     profileA:[...state.profileA], profileB:[...state.profileB],
     currentTrial:state.currentTrial ? { ...state.currentTrial, vec:state.currentTrial.vec ? [...state.currentTrial.vec] : undefined } : null,
     trialLog:state.trialLog.map(x => ({ ...x, profileA:x.profileA ? [...x.profileA] : undefined, profileB:x.profileB ? [...x.profileB] : undefined })),
-    sensitivityV5:[...(state.sensitivityV5||[])],probeIdxV5:state.probeIdxV5,heardMsC:state.heardMsC,
+    sensitivityV5:[...(state.sensitivityV5||[])],heardMsC:state.heardMsC,
     activeSide:state.activeSide, heardMsA:state.heardMsA, heardMsB:state.heardMsB
   };
 }
@@ -569,14 +578,14 @@ function restoreBlindState(x) {
       if(state.clipSpec?.band)state.clipSpec.band[i]=clip.spec;
     });
   }
-  Object.assign(state,x.enrich);state.screenOrder=[...x.screenOrder];state.checks=[...x.checks];state.weakTrials=[...x.weakTrials];state.retries=x.retries;state.finalVote=x.finalVote;state.uncertainV5=x.uncertain;
+  Object.assign(state,x.enrich);state.pendingRetry=x.pendingRetry;state.checks=[...x.checks];state.weakTrials=[...x.weakTrials];state.finalVote=x.finalVote;state.uncertainV5=x.uncertain;
   state.deltas = [...x.deltas]; state.posteriors = x.posteriors.map(p => new Float64Array(p)); state.posteriorStats = x.posteriorStats.map(v => ({...v}));
   state.phase = x.phase; state.macroIdx = x.macroIdx; state.indivTrials = x.indivTrials; state.lastBandIdx = x.lastBandIdx; state.bandTrialCounts = [...(x.bandTrialCounts || zeros())];
   state.catchTrialState = {...x.catchTrialState}; state.catchPassed = x.catchPassed; state.roundCount = x.roundCount;
   state.profileA = [...x.profileA]; state.profileB = [...x.profileB];
   state.currentTrial = x.currentTrial ? { ...x.currentTrial, vec:x.currentTrial.vec ? [...x.currentTrial.vec] : undefined } : null;
   state.trialLog = x.trialLog.map(v => ({ ...v, profileA:v.profileA ? [...v.profileA] : undefined, profileB:v.profileB ? [...v.profileB] : undefined }));
-  state.sensitivityV5=[...(x.sensitivityV5||[])];state.probeIdxV5=x.probeIdxV5;state.heardMsC=0;
+  state.sensitivityV5=[...(x.sensitivityV5||[])];state.heardMsC=0;
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = ''; resetPass();state.activeSide=state.passOrder[0]||x.activeSide;
   if(state.isPlaying)startAudio();
   applyCurrentEQ(); setActiveSide(state.activeSide, true); updateRoundUI(); updateDwellUI(); updateAutoClipUI();
@@ -597,6 +606,8 @@ function updatePosterior(bandIdx,gA,gB,choice,
   else for(let i=0;i<73;i++) p[i]/=sum;
   state.posteriorStats[bandIdx]=posteriorMeanSd(state.posteriors[bandIdx]);
   state.deltas[bandIdx]=state.posteriorStats[bandIdx].mean;
+  // Normalization is predictive probability only for untempered observations.
+  return strength===1&&sum>0&&Number.isFinite(sum)?sum:null;
 }
 // Replace the entry instead of mutating snapshots or the reverse-check source.
 function cancelObservation(pos){
@@ -609,8 +620,12 @@ function cancelObservation(pos){
   state.posteriors[i]=Float64Array.from(src.prior);
   state.posteriorStats[i]=posteriorMeanSd(state.posteriors[i]);
   state.deltas[i]=state.posteriorStats[i].mean;
-  for(const obs of state.trialLog.slice(pos+1)){
-    if(!obs.cancelled&&obs.bandIdx===i)updatePosterior(i,obs.gA,obs.gB,obs.choice,obs.strength,obs.lapse);
+  for(let j=pos+1;j<state.trialLog.length;j++){
+    const obs=state.trialLog[j];
+    if(obs.cancelled||obs.bandIdx!==i)continue;
+    const prior=Array.from(state.posteriors[i]);
+    const prediction=updatePosterior(i,obs.gA,obs.gB,obs.choice,obs.strength,obs.lapse);
+    state.trialLog[j]={...obs,prior,prediction};
   }
   return true;
 }
@@ -632,14 +647,15 @@ function submitChoice(choice) {
   if(r.phase==='sensitivity'){
     const skip=choice==='SKIP',correct=choice===r.odd,weak=weakBand(r.bandIdx,r);
     state.sensitivityV5.push({band:r.bandIdx,gain:r.gain,sign:r.sign,correct,skip,source:'pink',weak});
-    state.probeIdxV5++;state.roundCount++;
-    if(state.probeIdxV5>=state.screenOrder.length){state.phase='macro';state.macroIdx=0;}prepareRound();return;
+    const retry=state.pendingRetry;
+    state.pendingRetry={...retry,probe:false,minSpread:correct?0:Math.min(4.5,retry.spread+1)};
+    state.roundCount++;state.phase='band';prepareRound();return;
   }
   if(choice==='SKIP'){
     state.skips7++;
     if(r.phase==='band'){
       state.indivTrials++;state.roundCount++;
-      state.omitted8[r.bandIdx]++;proceedBand();return;
+      state.omitted8[r.bandIdx]++;planRetry(r);proceedBand();return;
     }
     if(r.phase==='catch'||r.phase==='control'){
       if(r.phase==='control')recordControl(null);
@@ -697,8 +713,8 @@ function submitChoice(choice) {
   const prior=Array.from(state.posteriors[bandIdx]),weak=weakBand(bandIdx,r);
   const strength=observationStrength(bandIdx,weak),lapse=lapseRate();
   if(weak)state.weakTrials[bandIdx]++;
-  updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
-  state.trialLog.push({ ...r, choice,prior,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
+  const prediction=updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
+  state.trialLog.push({ ...r, choice,prior,prediction,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
   state.indivTrials++;  state.roundCount++;
   state.bandTrialCounts[bandIdx] = (state.bandTrialCounts[bandIdx] || 0) + 1;
   state.deltas[bandIdx] = state.posteriorStats[bandIdx].mean;
@@ -710,6 +726,7 @@ function shouldFinishBlind(){
    const i=state.focusBand;
    return state.indivTrials>=4||state.omitted8[i]>=2||(counts[i]>=2&&state.posteriorStats[i].sd<=1);
  }
+ if(state.pendingRetry)return false;
  if(state.omitted8.every(x=>x>=2))return true;
  if(state.refining)return (state.indivTrials>=6&&stats.avg<=.50)||state.indivTrials>=10;
  if(!state.refining && state.extraBands.length && state.indivTrials<16)return false;

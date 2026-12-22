@@ -49,7 +49,7 @@ function renderReview(){
 const passLabel=uiElement('label','passLabel');
 
 passLabel.textContent='Dengar semua sampel, kemudian tukar bebas.';
-launch.prepend(uiElement('p','fineprint','ABC guna pink noise. A/B guna sumber pilihan anda. Jika kedua-duanya sama sedap, pilih “Sama suka”.'));
+launch.prepend(uiElement('p','fineprint','Pilih A, B atau “Sama suka”. Jika sukar bezakan, langkau. Semakan pink noise hanya muncul bila perlu.'));
 options.lastElementChild.prepend(passLabel);
 loadSessions();
 loadNotches();

@@ -1,8 +1,7 @@
 function updateRoundUI() {
   const budget = getBlindBudget(), curr = Math.min(state.roundCount + 1, budget);
-  $('roundCounterText').textContent = state.phase==='validate'?'Semakan akhir':`Pusingan ${curr} / maks. ${budget}`;
-  if(isSensitivityTrial())$('roundCounterText').textContent='Pink noise · '+curr+' / '+NB;
-  else if(state.phase!=='validate')$('roundCounterText').textContent='Dengar · '+(state.refining?curr:Math.max(1,curr-NB))+' / maks. '+(state.refining?budget:budget-NB);
+  $('roundCounterText').textContent=state.phase==='validate'?'Semakan akhir':
+    isSensitivityTrial()?'Semakan · Pink noise':'Dengar · '+curr+' / maks. '+budget;
   const budgetPart = Math.max(0, Math.min(1, state.roundCount / budget));
   const pct = state.phase==='validate'?99:Math.min(98, Math.round(100 * budgetPart));
   $('testProgressBar').style.width = pct + '%'; $('progressWrap').setAttribute('aria-valuenow', pct);
@@ -27,6 +26,10 @@ function updateRoundUI() {
   $('listenTitle').textContent=probe?'Mana satu bunyinya berbeza?':'Mana yang lebih sedap didengar?';
   $('listenTask').hidden=show;
   $('listenTask').textContent=state.cross?'Pilih bunyi yang anda suka pada IEM sasaran.':final?'Semakan akhir · Bandingkan keseluruhan bunyi A dan B.':probe?'Pink noise · Dua sama, satu berbeza.':'Dengar A dan B. Kemudian tukar bebas.';
+  if(r?.retrying){
+    $('listenTask').hidden=false;
+    $('listenTask').textContent=r.alternate?'Cuba petikan lain pada jalur yang sama.':'Cuba lagi pada jalur yang sama.';
+  }
   cue.hidden=!show;
   cue.textContent='';
   if(show){

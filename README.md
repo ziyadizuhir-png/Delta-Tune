@@ -1,4 +1,4 @@
-# DeltaTune v5.0 Beta 10
+# DeltaTune v5.0 Beta 11
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
 
@@ -7,7 +7,7 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 1. Matikan EQ lain dan tetapkan volum rendah yang selesa. Kekalkan pemasangan IEM, eartip, ANC dan volum sepanjang ujian.
 2. Pilih lagu. Masukkan nama IEM dan import respons frekuensi (FR) jika ingin membina target peribadi. Asingkan ukuran 711 daripada 5128.
 3. Mulakan saringan. Tanda puncak dengan T atau gunakan S, T dan E untuk anggaran lebar. Jangan naikkan volum apabila nada hilang. Hentikan jika tidak selesa.
-4. Dalam enam pusingan A/B/C dengan pink noise, cari satu sampel berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak dapat bezakan · Langkau** jika ragu.
+4. Jika semakan A/B/C muncul, cari satu sampel pink noise yang berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak dapat bezakan · Langkau** jika ragu.
 5. Semak keputusan. Gunakan **Dengar Target** untuk menguji EQ. Semak preamp sebelum mengeksport.
 
 Jika aplikasi dijeda semasa saringan, tekan main semula. Tanda dan pelarasan kekal selagi halaman masih terbuka. Dua notch diuji satu demi satu menggunakan muzik. Semasa memperhalusi sesi, pilih untuk kekalkan, ganti atau buang notch lama. Jika notch berubah, enjin menganggar semula daripada delta terdahulu tanpa membawa kiraan pemerhatian lama.
@@ -22,7 +22,13 @@ Dua kawalan EQ sama diselitkan dalam ujian biasa. Ujian yang tamat awal mungkin 
 
 **Target peribadi (APRE)** menggabungkan lengkung FR dan pelarasan sesi. **Ketidakpastian anggaran (SD)** menerangkan sebaran model. **Ralat padanan (RMSE)** menunjukkan perbezaan antara lengkung sasaran dan padanan penapis. Ujian ini bukan pemeriksaan klinikal.
 
-Saringan ABC menggunakan petikan pink noise yang sama. Jawapan hanya membantu memilih jarak dB untuk perbandingan. Ia tidak memberi markah kepada pilihan muzik. Ujian biasa mempunyai sehingga 30 pusingan termasuk enam ABC, tiga imbangan umum, 12–16 perbandingan jalur, dua kawalan, sehingga dua ulangan dan satu semakan akhir.
+Selepas saringan puncak, ujian bermula dengan A/B. Ujian biasa mempunyai sehingga 28 pusingan termasuk tiga imbangan umum, 12–16 perbandingan jalur, dua kawalan, sehingga dua ulangan, sehingga empat semakan ABC dan satu semakan akhir. Anggaran empat minit termasuk sweep 20 saat. Masa sebenar bergantung pada ulangan, keputusan dan pengesahan notch.
+
+Jika anda memilih **Tak dapat bezakan** pada jalur individu, enjin mencari petikan alternatif dengan Auto-Clip. Jika klip lemah, enjin melangkau ABC. Jika klip memadai, satu semakan ABC menggunakan sampel pink noise yang sama dengan satu perubahan 3 dB. Jawapan salah atau langkau boleh melebarkan perbandingan seterusnya sehingga ±4.5 dB. ABC tidak menetapkan gain atau mengukur ambang pendengaran. Percubaan semula menggunakan baki bajet jalur dan berhenti selepas dua langkau pada jalur itu. Ujian lanjutan mengekalkan bajet asal.
+
+Enjin menyemak corak jawapan A/B/Sama suka berbanding tekaan sekata selepas sekurang-kurangnya 12 pemerhatian sah dengan pemberat penuh. Corak yang sukar diramal sahaja tidak menyebabkan draf. Semakan ini ialah anggaran dalaman dan perlu dibaca bersama kawalan dan ulangan.
+
+Jalankan `python tests/compare.py` dengan Playwright. Tetapkan `BASELINE_DIR` kepada salinan Beta 10 (2037dc8) untuk perbandingan simulasi. Model mengandaikan respons terhadap soalan dan tidak mengukur kesan akustik pada pendengar sebenar.
 
 Buka **Bukti setiap jalur** untuk menyambung sesi dengan 2–4 perbandingan terpilih atau menguji butiran treble jika tersedia. Kedua-duanya menggunakan notch asal, diikuti semakan akhir. Profil lama dikekalkan jika bukti tidak cukup atau EQ tidak menang semakan akhir. Versi terdahulu disalin sebelum profil diganti. Untuk menukar notch, gunakan ujian lanjutan penuh.
 

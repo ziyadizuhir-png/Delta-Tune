@@ -598,7 +598,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>DELTATUNE · BETA 10</small><h1>Uji pilihan bunyi</h1><p>Sekitar 4–5 min · Maks. 30 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE · BETA 11</small><h1>Uji pilihan bunyi</h1><p>Sekitar 4 min · Maks. 28 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -679,7 +679,7 @@ swapVocal.onclick=()=>{
  const i=((r.vocalIndex??state.bandAltIdx[3]??0)+1)%alts.length;
  state.bandAltIdx[3]=i;state.bandClips[3]=alts[i];
  state.clipSpec.band[3]=alts[i].spec;
- r.vocalIndex=i;delete r.window7;delete r.clip9;trialLevels.delete(r);
+ r.vocalIndex=i;delete r.alternate;delete r.window7;delete r.clip9;trialLevels.delete(r);
  resetListening();renderClipPreview();startAudio();
 };
 arena.replaceChildren(status,question,listen,$('activeClipBadge'),swapVocal,toolsRow,tutorial,probeText,decisions);
