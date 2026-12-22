@@ -88,7 +88,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     p.reload()
     p.wait_for_function("document.querySelector('#list').innerText.includes('Pulih')")
     p.locator('#backup').evaluate('e=>e.parentElement.open=true')
-    data['iems'][-1]['source_rig']='bk_5128'
+    assert data['rig_type']=='bk_5128'
+    data['iems'][-1]['source_rig']='iec_711_clone'
     p.set_input_files('#restore',dict(name='bad.json',mimeType='application/json',buffer=json.dumps(data).encode()))
     p.wait_for_function("document.querySelector('#notice').innerText.includes('tidak sah')")
     assert not errors,errors

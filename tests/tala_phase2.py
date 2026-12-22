@@ -65,6 +65,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     click('historyTab');click('timeline button')
     p.fill('#branchName','Foam');click('forkSheet .go')
     click('sliders button:nth-of-type(2)');click('save')
+    click('diffSheet button[value=only]')
     next_data=export()
     parent,child=next_data['iems'][0]['sessions']
     assert root==parent and child['parent_session_id']==root['session_id'] and child['branch_name']=='Foam'

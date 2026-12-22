@@ -133,17 +133,7 @@
 <section id="gear">
 <small>01　/　PERMULAAN</small>
 <h1>Kenali bunyi pilihan kamu.</h1>
-<p>Uji satu IEM sehari. Kekalkan aras bunyi telefon dan guna 2–3 lagu yang sama.</p>
-<div class="card">
-<label>Jenis alat ukur<select id="rig"><option value="iec_711_clone">711 · JM-1 Delta</option><option value="bk_5128">5128 · JM-1</option></select></label>
-<p id="base"></p>
-<button id="builtin" hidden></button>
-<label class="file">Pilih lengkung rujukan sendiri<input id="reference" type="file" accept=".csv,.txt"></label>
-<details><summary>Padankan aras antara IEM</summary>
-<button id="mode"></button>
-<label>Pusat julat<select id="center"><option>630</option><option>1000</option></select></label>
-<p>Hz~ mengambil purata dari suku hingga empat kali frekuensi pusat. Tanpa ~, hanya satu titik digunakan.</p></details>
-</div>
+<p>Uji satu IEM sehari. Ketik nama IEM untuk mula. Kekalkan aras bunyi dan guna 2–3 lagu yang sama.</p>
 <h2>Pilih IEM</h2>
 <div id="list"></div>
 <details class="card" id="add"><summary>＋ Tambah ukuran IEM</summary>
@@ -154,6 +144,17 @@
 <label>Utama atau kiri<input type="file" multiple id="left" accept=".txt,.csv"></label>
 <label>Kanan jika berasingan<input type="file" id="right" accept=".txt,.csv"></label>
 <button class="go" id="import">Tambah IEM</button></details>
+<div class="card">
+<label>Jenis alat ukur<select id="rig"><option value="iec_711_clone">711</option><option value="bk_5128">B&amp;K 5128</option></select></label>
+<p id="base"></p>
+<button id="builtin" hidden></button>
+<button id="jm1" hidden>Guna JM-1 DF daripada Listener</button>
+<label class="file">Pilih lengkung rujukan sendiri<input id="reference" type="file" accept=".csv,.txt"></label>
+<details><summary>Padankan aras antara IEM</summary>
+<button id="mode"></button>
+<label>Pusat julat<select id="center"><option>630</option><option>1000</option></select></label>
+<p>Hz~ mengambil purata dari suku hingga empat kali frekuensi pusat. Tanpa ~, hanya satu titik digunakan.</p></details>
+</div>
 <details class="card"><summary>Sandaran dan semakan</summary>
 <button id="backup">Muat turun ruang kerja</button>
 <label>Pulihkan daripada sandaran Tala<input id="restore" type="file" accept=".json"></label>

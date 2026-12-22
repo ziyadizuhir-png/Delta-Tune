@@ -1,3 +1,4 @@
+import {builtins} from './tala-iems.js'
 import {reference} from './tala-reference.js'
 import {validGrid} from './tala-export.js'
 import {axes,grid,initial,pair} from './tala-core.js'
@@ -6,13 +7,21 @@ export function device(name,fr_curve,rig,demo=false){
   active_branch:'utama',aggregation_mode:'median_selected',sessions:[],polish_filters:[],
   draft:{sliders:{...initial},local_offsets:{},quiz_matches:[],bradley_terry_scores:{}}}
 }
-export function fresh(rig='iec_711_clone'){
+const modelName=name=>name.toLowerCase().replace(/[\s._-]+/g,'')
+export function sameModel(a,b){
+ const key=modelName(a)
+ return key!==''?key===modelName(b):a.trim()===b.trim()
+}
+function factoryIems(){
+ return builtins.map(({name,key,raw})=>({...device(name,pair(raw.slice()),'bk_5128'),builtin:key}))
+}
+export function fresh(rig='bk_5128'){
  // Only the three practice IEMs are synthetic.
  const bell=(f,c,w)=>Math.exp(-.5*(Math.log2(f/c)/w)**2)
  const {id,base}=reference(rig)
- const iems=['A','B','C'].map((name,i)=>device('DEMO · '+name,pair(grid.map((f,j)=>
+ const iems=rig==='bk_5128'?factoryIems():['A','B','C'].map((name,i)=>device('DEMO · '+name,pair(grid.map((f,j)=>
    base[j]+[5,2,0][i]*bell(f,70,1.6)+[0,-3,3][i]*bell(f,2600,1)+[2,3,-2][i]*bell(f,7800,.4))),rig,true))
- return {schema_version:'3.0',rig_type:rig,base_target_id:id,base,iems,current:iems[0].id,
+ return {schema_version:'3.0',catalog_version:1,rig_type:rig,base_target_id:id,base,iems,current:iems[0].id,
   settings:{normalization_mode:'range_4oct',normalization_center_hz:1000,precision_tier:'normal',
    max_gain_db:6,default_tilt_db_oct:0,huber_delta_db:1.5,smoothing_mode:'variable',sample_rate_pref:48000,sweep_max_dbfs:-6},
   target_versions:[],active_target_version:null,personal_resonance_candidates:[]}
@@ -35,6 +44,39 @@ export function upgradeEmptyDemo(w){
   const ref=reference(w.rig_type)
   switchReference(w,ref.id,ref.base)
  }
+}
+function unused(i){
+ const d=i.draft
+ return !i.sessions.length&&!d.question&&!d.quiz_matches.length&&!d.manual&&!d.sweep_peaks?.length&&
+  !d.checked?.length&&!Object.values(d.context||{}).some(Boolean)&&!Object.values(d.local_offsets).some(Boolean)&&
+  !Object.values(d.sliders).some(Boolean)
+}
+// Keep imported measurements, current work and frozen versions. Never mix rigs.
+export function prepareWorkspace(w,firstOpen=false){
+ w.target_versions??=[];w.active_target_version??=null
+ upgradeEmptyDemo(w)
+ const blank=!w.catalog_version&&w.iems.every(i=>i.is_demo&&unused(i))&&!w.target_versions.length&&
+  w.base_target_id===reference(w.rig_type,'jm1').id
+ if(blank){
+  if(firstOpen&&!w.otherRig)w.rig_type='bk_5128'
+  const ref=reference(w.rig_type)
+  switchReference(w,ref.id,ref.base)
+  if(w.rig_type==='bk_5128'){w.iems=factoryIems();w.current=w.iems[0].id}
+ }
+ if(w.rig_type==='bk_5128'){
+  const missing=factoryIems().filter(i=>!w.iems.some(x=>x.builtin===i.builtin||sameModel(x.name,i.name)))
+  w.iems.unshift(...missing)
+  if(missing.length&&w.iems.find(i=>i.id===w.current)?.is_demo&&w.iems.every(unused))w.current=missing[0].id
+ }
+ w.catalog_version=1
+ return w
+}
+export function swapRig(w,rig){
+ if(w.rig_type===rig)return w
+ const {otherRig,...previous}=w
+ const next=otherRig||fresh(rig)
+ if(next.rig_type!==rig)throw Error('Jenis alat ukur tidak sepadan.')
+ return prepareWorkspace({...next,otherRig:previous})
 }
 const curve=a=>Array.isArray(a)&&a.length===grid.length&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<1000)
 function validQuiz(d){
@@ -72,7 +114,8 @@ function validTargets(w){
   &&[630,1000].includes(t.settings?.normalization_center_hz)&&['range_4oct','point'].includes(t.settings.normalization_mode))
 }
 export function valid(w){
- return w?.schema_version==='3.0'&&validTargets(w)&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
+ return w?.schema_version==='3.0'&&validTargets(w)
+  &&(w.otherRig==null||w.otherRig.otherRig==null&&w.otherRig.rig_type!==w.rig_type&&valid(w.otherRig))&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
   &&['range_4oct','point'].includes(w.settings?.normalization_mode)&&[630,1000].includes(w.settings.normalization_center_hz)
   &&['coarse','normal','fine'].includes(w.settings.precision_tier)
   &&Array.isArray(w.iems)&&w.iems.some(i=>i.id===w.current)&&new Set(w.iems.map(i=>i.id)).size===w.iems.length

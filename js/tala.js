@@ -4,7 +4,7 @@ import {aggregate,commitTarget} from './tala-model.js'
 import {setupSweep,cuts,candidates} from './tala-sweep.js'
 import {historyPanel} from './tala-history.js'
 import {axes,grid,normalize,align,parse,pair,macros,at,clamp,suggest,scores,check} from './tala-core.js'
-import {open,persist,valid,fresh,device,upgradeEmptyDemo,switchReference} from './tala-store.js'
+import {open,persist,valid,device,prepareWorkspace,swapRig,sameModel,switchReference} from './tala-store.js'
 import * as audio from './tala-audio.js'
 
 const $=id=>document.getElementById(id)
@@ -48,10 +48,10 @@ function bind(){
  quiz=d.question||null;side=0;heard=new Set()
  zone=inspect=null
  $('rig').value=$('fixture').value=w.rig_type
- $('rig').disabled=w.iems.some(i=>!i.is_demo||i.sessions.length||i.draft.quiz_matches.length)||w.base_target_id==='custom'
+ $('jm1').hidden=w.base_target_id===reference(w.rig_type,'jm1').id
  $('base').textContent=referenceLabel(w)+' · '+rigName()
  $('builtin').hidden=w.base_target_id===reference(w.rig_type).id
- $('builtin').textContent='Guna '+reference(w.rig_type).name+' daripada Listener'
+ $('builtin').textContent='Guna '+reference(w.rig_type).name+' sebagai rujukan'
  $('mode').textContent=s.normalization_mode==='range_4oct'?s.normalization_center_hz+' Hz~':'1 kHz'
  $('center').value=s.normalization_center_hz
  $('center').disabled=s.normalization_mode==='point'
@@ -96,8 +96,10 @@ $('sweepTab').onclick=()=>extra('sweep')
 $('home').onclick=()=>tab(false)
 $('start').onclick=()=>tab(true)
 $('rig').onchange=()=>{
- if(!confirm('Ganti ketiga-tiga contoh DEMO dan pelarasan sementara?')){$('rig').value=w.rig_type;return}
- w=fresh($('rig').value);bind();save()
+ if(!confirm('Buka ruang ujian berasingan untuk alat ukur ini? Data semasa kekal tersimpan.')){$('rig').value=w.rig_type;return}
+ w=swapRig(w,$('rig').value)
+ for(const id of ['left','right','reference','name'])$(id).value=''
+ bind();save()
 }
 $('mode').onclick=()=>{
  s.normalization_mode=s.normalization_mode==='point'?'range_4oct':'point'
@@ -109,6 +111,10 @@ function changeBase(id,base){
  if(!confirm('Gunakan rujukan ini untuk '+rigName()+'? Sesi tersimpan kekal. Pelarasan draf sedia ada akan ditambah pada rujukan baharu.'))return
  switchReference(w,id,base);bind();save()
 }
+$('jm1').onclick=()=>{
+ const ref=reference(w.rig_type,'jm1')
+ changeBase(ref.id,ref.base)
+}
 $('builtin').onclick=()=>{
  const ref=reference(w.rig_type)
  changeBase(ref.id,ref.base)
@@ -118,7 +124,8 @@ $('reference').onchange=async()=>{
  if(!file)return
  try{
   checkRig(file)
-  const y=parse(await file.text())
+  const owner=w,y=parse(await file.text())
+  if(owner!==w)return
   changeBase('custom',y)
  }catch(e){failure(e)}
  $('reference').value=''
@@ -128,7 +135,7 @@ $('import').onclick=async()=>{
   const files=[...$('left').files,...$('right').files],name=$('name').value.trim()
   if(!name||!$('left').files.length||files.length>2)throw Error('Masukkan nama dan satu atau dua fail ukuran.')
   if($('fixture').value!==w.rig_type)throw Error('Alat ukur berbeza. Gunakan fail '+rigName()+'.')
-  if(w.iems.some(i=>i.name.toLowerCase()===name.toLowerCase()))throw Error('Nama sudah ada. Pilih IEM itu untuk menguji semula.')
+  if(w.iems.some(i=>sameModel(i.name,name)))throw Error('Nama sudah ada. Pilih IEM itu untuk menguji semula.')
   files.forEach(checkRig)
   if($('left').files.length===2){
    const ear=f=>f.name.match(/(?:^|[\s_.-])(left|right|l|r)(?=[\s_.-]|$)/i)?.[1][0].toLowerCase()
@@ -136,7 +143,9 @@ $('import').onclick=async()=>{
    if(ear(files[0])==='r')files.reverse()
   }
   $('import').disabled=true
+  const owner=w
   const fr=pair(...await Promise.all(files.map(async f=>parse(await f.text()))))
+  if(owner!==w)return
   const i=device(name,fr,w.rig_type)
   i.role=$('purpose').value
   w.current=i.id;w.iems.push(i)
@@ -159,7 +168,7 @@ $('restore').onchange=async()=>{
   const next=JSON.parse(await file.text())
   if(!valid(next))throw Error('Sandaran Tala tidak sah. Tiada perubahan.')
   if(!confirm('Muat turun salinan semasa dan gantikan dengan sandaran ini?'))return
-  next.target_versions??=[];next.active_target_version??=null
+  prepareWorkspace(next)
   download();await persist(next);w=next;bind();notice('Sandaran dipulihkan.')
  }catch(e){failure(e)}finally{$('restore').value=''}
 }
@@ -406,6 +415,6 @@ $('enlarge').onclick=()=>{
 new ResizeObserver(draw).observe(canvas)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Sokongan luar talian belum tersedia.'))
 try{
- w=await open();upgradeEmptyDemo(w);w.target_versions??=[];w.active_target_version??=null;await persist(w);$('work').hidden=false;bind();tab(false)
+ w=prepareWorkspace(await open(),true);await persist(w);$('work').hidden=false;bind();tab(false)
  notice('Data disimpan pada peranti ini.')
 }catch(e){failure(e)}
