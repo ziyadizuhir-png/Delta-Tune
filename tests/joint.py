@@ -14,6 +14,11 @@ with sync_playwright() as w:
       for(let i=0;i<3;i++)vote('TIE');
       const initial=state.joint;
       check(initial&&state.phase==='band','opt in');
+      const pair=Joint6.propose(0);
+      check(pair.secondary===1&&pair.bits>0&&pair.bits<Math.log2(3),'dual gain');
+      check(Math.abs(pair.bits-Joint6.information(initial,pair.b,pair.a,lapseRate()))<1e-10,'symmetry');
+      const single=Joint6.propose(0,{minSpread:3.5});
+      check(single.secondary===null&&single.spread>=3.5&&pair.bits>single.bits,'retry and utility');
       const prior=Joint6.estimate(initial.weights);
       check(Math.abs(prior.tau-.95)<1e-10&&Math.abs(prior.tie-.65)<1e-10,'prior');
       const tied=Joint6.update(initial,[3,0,0,0,0,0],[-3,0,0,0,0,0],'TIE',1,.04).model;

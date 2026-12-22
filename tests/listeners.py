@@ -63,6 +63,8 @@ with sync_playwright() as w:
             }
             rows.push([scenario,error/(2*n),rounds/(2*n),repeat/n,drafts,dual]);
           }
+          const totals=rows.reduce((sum,row)=>sum.map((v,i)=>v+row[i+1]),[0,0,0,0,0]);
+          rows.push(['all',...totals.map((v,i)=>i<3?v/rows.length:v)]);
           return rows;
         }""",engine)
         for row in rows:

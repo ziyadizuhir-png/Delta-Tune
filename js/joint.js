@@ -53,8 +53,6 @@ const Joint6=(()=>{
     state.joint=model;
     state.deltas=[...model.mean];
     state.posteriorStats=model.mean.map((mean,i)=>({mean,sd:Math.sqrt(model.cov[i][i])}));
-    // Compatibility view for the original single-axis proposal policy.
-    state.posteriors=state.posteriorStats.map(s=>makePrior(s.mean,s.sd,0));
   }
   function observe(a,b,choice,strength,lapse){
     const result=update(state.joint,a,b,choice,strength,lapse);
@@ -71,5 +69,58 @@ const Joint6=(()=>{
       state.trialLog[j]={...o,prior,prediction};
     }
   }
-  return {estimate,initial,apply,observe,replay,update};
+  // The likelihood only depends on the projected preference. Integrate over
+  // that 1D Gaussian, using posterior mean listener parameters for design.
+  function information(model,a,b,lapse,listener=estimate(model.weights)){
+    const p=project(model,a,b);
+    let A=0,B=0,T=0,conditional=0;
+    for(const [z,w] of nodes){
+      const l=choiceLikelihoods(p.mean+p.sd*z,p.a,p.b,lapse,listener.tau,listener.tie);
+      A+=w*l.A;B+=w*l.B;T+=w*l.TIE;
+      conditional+=w*h3(l.A,l.B,l.TIE);
+    }
+    return Math.max(0,h3(A,B,T)-conditional);
+  }
+  // A second band must be audible on the primary excerpt. Never count it
+  // as an independent coverage trial or use it on a retry.
+  function audible(i,j){
+    if(state.source==='pink')return true;
+    if(state.source!=='file')return false;
+    const spec=state.autoClip?state.clipSpec?.band?.[i]:state.songSpecWeights;
+    if(!spec)return false;
+    const band=trialBands()[j];
+    let total=0,local=0;
+    spec.forEach((v,k)=>{
+      total+=v;
+      if(LOG_FREQS[k]>=band.fLo&&LOG_FREQS[k]<=band.fHi)local+=v;
+    });
+    return total>0&&local/total>.01;
+  }
+  function propose(i,retry=null){
+    const model=state.joint,listener=estimate(model.weights);
+    const hard=weakBand(i)||difficultBand(i);
+    const min=Math.max(hard?2.5:0,retry?.minSpread||0);
+    let best;
+    function search(j,sign){
+      for(const spread of [1.25,2.5,3.5,4.5]){
+        if(spread<min)continue;
+        const offset=zeros();
+        offset[i]=spread;
+        if(j!==null)offset[j]=sign*.75*spread;
+        const [a,b]=clampProfilePair(model.mean,offset);
+        const bits=information(model,a,b,lapseRate(),listener);
+        const score=bits/(1+.025*Math.hypot(...offset))/(j===null?1:1.04);
+        if(!best||score>best.score)best={a,b,spread,score,secondary:j,bits};
+      }
+    }
+    search(null,0);
+    if(!hard&&!retry){
+      for(const j of [i-1,i+1]){
+        if(j<0||j>=NB||state.omitted8[j]>=2||weakBand(j)||difficultBand(j)||!audible(i,j))continue;
+        search(j,1);search(j,-1);
+      }
+    }
+    return best;
+  }
+  return {information,propose,estimate,initial,apply,observe,replay,update};
 })();

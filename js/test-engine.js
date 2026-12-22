@@ -595,6 +595,7 @@ function expectedInformationGain(p,gA,gB){
  return Math.max(0,h3(a,b,c)-h);
 }
 function bestPair(i){
+ if(state.joint)return Joint6.propose(i);
  const st=state.posteriorStats[i],p=state.posteriors[i];
  const hard=difficultBand(i)||weakBand(i)||probeEvidence(i).some(x=>x.gain===1.5&&!x.correct&&!x.weak);
  const old=pairCache.get(p);if(old && old.hard===hard && old.lapse===state.lapse6)return old;
@@ -646,6 +647,12 @@ function chooseNextBand() {
   return best;
 }
 function setPairForBand(bandIdx,retry=null) {
+  if(state.joint){
+    const {a,b,spread,secondary,bits}=Joint6.propose(bandIdx,retry);
+    const flip=Math.random()<.5?1:-1;
+    [state.profileA,state.profileB]=flip===1?[a,b]:[b,a];
+    return {spread,flip,secondary,bits,gA:state.profileA[bandIdx],gB:state.profileB[bandIdx]};
+  }
   const pair=bestPair(bandIdx);
   const spread=Math.max(pair.spread,retry?.minSpread||0);
   const center=Math.max(-9+spread,Math.min(9-spread,pair.center));
@@ -670,7 +677,7 @@ function prepareRound() {
   // Pending work survives an intervening control or reversed comparison.
   const retry=state.pendingRetry;
   if(state.phase==='band'&&retry?.probe)state.phase='sensitivity';
-  if (state.phase === 'band' && !state.posteriors.length) initPosteriors(false);
+  if (state.phase === 'band' && !state.joint && !state.posteriors.length) initPosteriors(false);
   let r;
   if(state.phase==='mix'){
     const base=state.learning?zeros():outputGains();
@@ -707,7 +714,7 @@ function prepareRound() {
     const src = state.catchTrialState.sourceTrial;
     if (!src) { state.catchTrialState.done = true; state.catchTrialState.scheduled = false; state.phase = 'band'; return prepareRound(); }
     state.profileA = [...src.profileB]; state.profileB = [...src.profileA];
-    r = { phase:'catch', bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
+    r = { phase:'catch', secondary:src.secondary,bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
   } else {
     const bandIdx=retry?.band??chooseNextBand(),pair=setPairForBand(bandIdx,retry);
     state.pendingRetry=null;

@@ -37,7 +37,11 @@ function updateRoundUI() {
   cue.hidden=!show;
   cue.textContent='';
   if(show){
-    if(r.phase==='detail'){const f=DETAIL[r.index];cue.append(noise?'Perhatikan desiran tinggi':f.cue,uiElement('span','focusHz',f.freq+' Hz'))}
+    if(r.secondary!=null){
+      badge.textContent+=' + '+BANDS[r.secondary].name;
+      cue.textContent='Bandingkan imbangan kedua-dua jalur.';
+    }
+    else if(r.phase==='detail'){const f=DETAIL[r.index];cue.append(noise?'Perhatikan desiran tinggi':f.cue,uiElement('span','focusHz',f.freq+' Hz'))}
     else if(macro) cue.textContent=noise?[macroCues[0],'Fokus pada berat bunyi rendah.','Bandingkan nada tengah dengan nada rendah dan tinggi.'][r.macroIdx]:macroCues[r.macroIdx];
     else {
       const hz=uiElement('span','focusHz',band.fLo+'–'+band.fHi+' Hz');

@@ -134,3 +134,11 @@ Pada HTTPS atau localhost, Auto-Clip menghantar sehingga 128 bingkai FFT setiap 
 Versi ini membetulkan pendaraban kompleks FFT JavaScript untuk Auto-Clip dan penjana pink noise. Pemilihan vokal stereo turut mengambil kira kedudukan suara di tengah pada setengah saat pertama. Klip baharu boleh berbeza daripada versi terdahulu. Sesi lama kekal seperti disimpan.
 
 Fail js/fft-binary.js sudah disediakan untuk penggunaan luar talian. Selepas menyunting dsp/fft.wat, jalankan `sh dsp/build.sh` dengan wat2wasm daripada WABT 1.0.39 dalam PATH. Jalankan `python tests/worker.py` dengan Playwright dan Chromium untuk menyemak spektrum, kesetaraan keputusan, pembatalan dan laluan sandaran.
+
+## Eksperimen 6D
+
+Buka halaman dengan akhiran `#joint6` untuk ujian standard baharu. Buang akhiran untuk kembali kepada model asal. Pilihan dikunci pada permulaan sesi. Test & Learn, Slider A/B dan ujian susulan terus menggunakan model asal. Sesi 6D menyimpan delta, statistik marginal dan anggaran parameter pendengar. Kovarians digunakan semasa ujian sahaja. Ujian susulan penuh bermula daripada delta tanpa mewarisi kovarians. Sesi eksperimen tidak dimasukkan ke dalam latihan Test & Learn.
+
+Model menganggar min dan kovarians enam jalur. Ia mengira anggaran maklumat daripada unjuran perbezaan profil A/B pada Gaussian bersama dengan purata parameter pendengar. Pasangan dua jalur bersebelahan perlu mengatasi penalti perubahan tambahan 4%. Hanya jalur utama dikira untuk liputan. Untuk fail muzik, spektrum petikan jalur utama digunakan sebagai anggaran kebolehdengaran jalur kedua.
+
+Jalankan `python tests/listeners.py` dengan Playwright Chromium. Setiap senario menggunakan 48 pendengar sintetik dengan dua ulangan berseed tetap. Lajur mengikut turutan ialah model, senario, ralat mutlak purata terhadap sasaran asal (dB), purata pusingan, beza mutlak purata antara ulangan (dB), jumlah draf dan jumlah perbandingan dua jalur. Semua hasil termasuk draf dikira. Simulasi menggunakan laluan pink noise tanpa memainkan audio.

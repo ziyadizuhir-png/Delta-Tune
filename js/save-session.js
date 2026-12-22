@@ -34,6 +34,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     const obs=state.trialLog.find(v=>v.id===o.id);
     return {phase:o.phase,reason:o.reason||o.phase,answer:snap.answer,
       heardMs:[snap.heardMsA,snap.heardMsB,snap.heardMsC],
+    ...(o.secondary!=null?{secondary:o.secondary,profileA:snap.profileA,profileB:snap.profileB}:{}),
     band:o.bandIdx,gA:o.gA,gB:o.gB,weight:obs?.strength,trimDb:o.trimDb,
     contrastDb:o.window7?.contrastDb,clipQuality:o.clip9?.quality,offset:o.clip9?.start,cancelled:obs?.cancelled};
   }):[];
