@@ -464,3 +464,11 @@ body>header,.response{background:#0c1011f7;border-color:var(--edge)}
 .tala #pitch{appearance:none;border-radius:12px;padding:0 4px}
 .tala #pitch::-webkit-slider-thumb{appearance:none;width:24px;height:36px;border-radius:9px;background:#83edd0}
 .tala #pitch::-moz-range-thumb{width:24px;height:36px;border-radius:9px;background:#83edd0}
+.tala nav{gap:4px}
+.tala nav button{font-size:clamp(12px,3.4vw,15px)}
+.tala #target pre{white-space:pre-wrap;font:13px/1.5 monospace;max-height:230px;overflow:auto;background:#08171b;border-radius:12px;padding:12px}
+.tala #members details{border-top:1px solid #31515a;padding:8px 0}
+.tala #targetChart{height:245px}
+.tala #spread{white-space:pre-line}
+.tala #target .card.big{position:fixed;inset:0;margin:0;z-index:4;border-radius:0;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.tala #target .big #targetChart{height:65dvh}

@@ -1,3 +1,5 @@
+import {targetPanel,previewTake,targetChecks} from './tala-target.js'
+import {aggregate,commitTarget} from './tala-model.js'
 import {setupSweep,cuts,candidates} from './tala-sweep.js'
 import {historyPanel} from './tala-history.js'
 import {axes,grid,normalize,align,parse,pair,macros,at,clamp,suggest,scores,check} from './tala-core.js'
@@ -20,6 +22,7 @@ function checkRig(file){
  if(other.test(file.name))throw Error('Nama fail menunjukkan alat ukur lain. Semak fail '+rigName()+'.')
 }
 const get=()=>({w,iem,d})
+const target=targetPanel(get,save,failure)
 const sweep=setupSweep(get,save,()=>tab(true),failure)
 const history=historyPanel(get,save,()=>{bind();tab(true)},failure)
 const fields=['eartip','source_dac','ear_state','reference_track','note']
@@ -63,6 +66,7 @@ function bind(){
 function tab(on){
  if(!iem)return
  clearTimeout(timeout);stop();sweep.stop();history.reset();testing=on;bypass=false
+ target.close();$('target').hidden=true;pressed($('targetTab'),false)
  $('history').hidden=$('sweep').hidden=true
  pressed($('historyTab'),false);pressed($('sweepTab'),false)
  $('gear').hidden=on
@@ -79,8 +83,10 @@ function extra(id){
  $('gear').hidden=$('plot').hidden=true
  $(id).hidden=false;pressed($('home'),false);pressed($(id+'Tab'),true)
  if(id==='history')history.open()
+ else if(id==='target')target.open()
  else sweep.open()
 }
+$('targetTab').onclick=()=>extra('target')
 $('historyTab').onclick=()=>extra('history')
 $('sweepTab').onclick=()=>extra('sweep')
 $('home').onclick=()=>tab(false)
@@ -120,6 +126,7 @@ $('import').onclick=async()=>{
   $('import').disabled=true
   const fr=pair(...await Promise.all(files.map(async f=>parse(await f.text()))))
   const i=device(name,fr,w.rig_type)
+  i.role=$('purpose').value
   w.current=i.id;w.iems.push(i)
   $('left').value=$('right').value=$('name').value='';$('add').open=false
   bind();save()
@@ -140,10 +147,15 @@ $('restore').onchange=async()=>{
   const next=JSON.parse(await file.text())
   if(!valid(next))throw Error('Sandaran Tala tidak sah. Tiada perubahan.')
   if(!confirm('Muat turun salinan semasa dan gantikan dengan sandaran ini?'))return
+  next.target_versions??=[];next.active_target_version??=null
   download();await persist(next);w=next;bind();notice('Sandaran dipulihkan.')
  }catch(e){failure(e)}finally{$('restore').value=''}
 }
-$('verify').onclick=()=>$('checks').textContent=check()+' semakan lulus'
+$('verify').onclick=async()=>{
+ $('checks').textContent=check()+' semakan lulus'
+ try{$('checks').textContent+=' · Sasaran '+await targetChecks()}
+ catch{failure(Error('Semakan sasaran gagal.'))}
+}
 
 function filters(v){
  return [...baseline,...macros(v,d.local_offsets),...(d.manual?[d.manual]:[]),...(bypass?[]:cuts(d))]
@@ -177,7 +189,7 @@ $('song').onchange=async()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
 window.addEventListener('pagehide',stop)
 function refresh(){
- if(!$('history').hidden||!$('sweep').hidden)return
+ if(!$('history').hidden||!$('sweep').hidden||!$('target').hidden)return
  pressed($('a'),side===0&&audio.playing())
  pressed($('b'),side===1&&audio.playing())
  if(audio.playing()){
@@ -281,15 +293,27 @@ $('save').onclick=async()=>{
  const take={...structuredClone(d),session_id:crypto.randomUUID(),parent_session_id:d.parent_session_id||previous?.session_id||null,
   timestamp:new Date().toISOString(),include_in_target:d.branch_name===iem.active_branch,pinned:false,
   settings:{...s},base_target_id:w.base_target_id,base:w.base.slice(),alignment:baseline}
+ take.sample_rate=audio.rate()
+ const choice=await previewTake(w,iem,take)
+ if(choice==='cancel')return
+ const oldBranch=iem.active_branch,oldVersion=w.active_target_version,oldLength=w.target_versions.length
+ if(!iem.is_demo){
+  take.include_in_target=choice==='merge'
+  if(take.include_in_target){
+   iem.active_branch=take.branch_name
+   take.pinned=iem.aggregation_mode==='pinned'
+  }
+ }
  const oldDraft=structuredClone(d)
  const oldCandidates=w.personal_resonance_candidates
  iem.sessions.push(take)
+ if(choice==='merge')commitTarget(w,aggregate(w))
  w.personal_resonance_candidates=candidates(w)
  d.parent_session_id=take.session_id
  d.checked=[];d.sweep_peaks=[]
  $('save').disabled=true;document.body.inert=true
  try{await persist(w);notice('Ujian disimpan · '+iem.name);tab(false)}
- catch(e){iem.sessions.pop();w.personal_resonance_candidates=oldCandidates;iem.draft=d=oldDraft;failure(e)}finally{document.body.inert=false;$('save').disabled=false}
+ catch(e){iem.active_branch=oldBranch;w.target_versions.length=oldLength;w.active_target_version=oldVersion;iem.sessions.pop();w.personal_resonance_candidates=oldCandidates;iem.draft=d=oldDraft;failure(e)}finally{document.body.inert=false;$('save').disabled=false}
 }
 
 const canvas=$('graph'),g=canvas.getContext('2d')
@@ -366,6 +390,6 @@ $('enlarge').onclick=()=>{
 new ResizeObserver(draw).observe(canvas)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Sokongan luar talian belum tersedia.'))
 try{
- w=await open();await persist(w);$('work').hidden=false;bind();tab(false)
+ w=await open();w.target_versions??=[];w.active_target_version??=null;await persist(w);$('work').hidden=false;bind();tab(false)
  notice('Data disimpan pada peranti ini.')
 }catch(e){failure(e)}

@@ -1,3 +1,4 @@
+import {validGrid} from './tala-export.js'
 import {axes,grid,initial,pair} from './tala-core.js'
 export function device(name,fr_curve,rig,demo=false){
  return {id:crypto.randomUUID(),name,source_rig:rig,is_demo:demo,fr_curve,
@@ -29,7 +30,7 @@ function validQuiz(d){
 function safeTake(t){
  const filter=f=>['lowshelf','highshelf','peaking'].includes(f?.type)&&Number.isFinite(f.freq)&&f.freq>=10&&f.freq<=20000
   &&Number.isFinite(f.gain)&&Math.abs(f.gain)<=12&&Number.isFinite(f.q)&&f.q>0&&f.q<=100
- return validQuiz(t)&&t.local_offsets&&Object.values(t.local_offsets).every(x=>Number.isFinite(x)&&Math.abs(x)<=2)
+ return validQuiz(t)&&(t.sample_rate==null||Number.isFinite(t.sample_rate)&&t.sample_rate>=8000&&t.sample_rate<=384000)&&t.local_offsets&&Object.values(t.local_offsets).every(x=>Number.isFinite(x)&&Math.abs(x)<=2)
   &&(!t.manual||filter(t.manual))&&(!t.alignment||(Array.isArray(t.alignment)&&t.alignment.length<=10&&t.alignment.every(filter)))
   &&(!t.checked||(Array.isArray(t.checked)&&t.checked.every(x=>['both','L','R'].includes(x))))
   &&(!t.context||Object.values(t.context).every(x=>typeof x==='string'))
@@ -38,12 +39,26 @@ function safeTake(t){
     &&20<=p.f1_hz&&p.f1_hz<p.fc_hz&&p.fc_hz<p.f2_hz&&p.f2_hz<=20000
     &&Number.isFinite(p.q)&&p.q>0&&p.q<=100&&Number.isFinite(p.gain_db)&&p.gain_db>=-6&&p.gain_db<=0))
 }
+function validTargets(w){
+ const versions=w.target_versions??[]
+ if(!Array.isArray(versions)||new Set(versions.map(t=>t.version)).size!==versions.length)return false
+ if(w.active_target_version!=null&&!versions.some(t=>t.version===w.active_target_version))return false
+ if(w.waveGrid&&!validGrid(w.waveGrid))return false
+ if(w.powerCodes&&![w.powerCodes.types,w.powerCodes.channels].every(a=>Array.isArray(a)&&a.every(Number.isInteger)))return false
+ return versions.every(t=>Number.isInteger(t.iem_count)&&t.iem_count>0&&curve(t.target_db)&&curve(t.offset_db)
+  &&(t.iem_count===1||curve(t.bounds_low_db)&&curve(t.bounds_high_db))
+  &&Array.isArray(t.names)&&t.names.length===t.iem_count&&t.distances?.length===t.iem_count&&t.distances.every(Number.isFinite)
+  &&(!t.repeat||Array.isArray(t.repeat)&&t.repeat.every(x=>x==null||Number.isFinite(x)))
+  &&[630,1000].includes(t.settings?.normalization_center_hz)&&['range_4oct','point'].includes(t.settings.normalization_mode))
+}
 export function valid(w){
- return w?.schema_version==='3.0'&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
+ return w?.schema_version==='3.0'&&validTargets(w)&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
   &&['range_4oct','point'].includes(w.settings?.normalization_mode)&&[630,1000].includes(w.settings.normalization_center_hz)
   &&['coarse','normal','fine'].includes(w.settings.precision_tier)
   &&Array.isArray(w.iems)&&w.iems.some(i=>i.id===w.current)&&new Set(w.iems.map(i=>i.id)).size===w.iems.length
-  &&w.iems.every(i=>i.source_rig===w.rig_type&&typeof i.name==='string'&&curve(i.fr_curve?.raw_db)
+  &&new Set(w.iems.map(i=>String(i.name).trim().toLowerCase())).size===w.iems.length
+  &&w.iems.every(i=>i.source_rig===w.rig_type&&typeof i.name==='string'&&typeof i.is_demo==='boolean'
+   &&(!i.role||['apply','learn'].includes(i.role))&&curve(i.fr_curve?.raw_db)
    &&[i.fr_curve.left_db,i.fr_curve.right_db].every(c=>c==null||curve(c))
    &&i.fr_curve.freqs?.every((x,j)=>x===grid[j])&&i.fr_curve.freqs.length===grid.length
    &&Array.isArray(i.sessions)&&i.sessions.every(t=>safeTake(t)&&Array.isArray(t.alignment)&&Array.isArray(t.sweep_peaks))&&safeTake(i.draft)
