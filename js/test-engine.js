@@ -21,6 +21,7 @@ function posteriorMeanSd(p) {
   return { mean, sd: Math.sqrt(Math.max(0, v)) };
 }
 function initPosteriors(extra = false) {
+  if(state.useJoint&&!extra)return Joint6.apply(Joint6.initial(state.deltas));
   const sigma = extra ? 1.5 : 3.0, unifW = extra ? 0.04 : 0.12;
   state.posteriors = state.deltas.map(v => makePrior(v, sigma, unifW));
   state.posteriorStats = state.posteriors.map(posteriorMeanSd);
@@ -495,6 +496,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   if(state.isPlaying)stopAudio();
   state.learning=!extra&&$('learnMode').checked;
   state.hybrid=!state.learning&&!extra&&$('manualMix').checked;
+  state.useJoint=location.hash==='#joint6'&&!extra&&!state.hybrid&&!state.learning;
+  state.joint=null;
   state.prediction=null;
   state.runTracks=state.learning&&state.source==='file'?[...(state.extraTracks||[])]:[];
   state.runHoldout=state.runTracks.pop()||null;
@@ -724,7 +727,7 @@ function prepareRound() {
 }
 function snapshotBlindState() {
   return {
-    mix:state.mix,used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
+    joint:state.joint,mix:state.mix,used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
     enrich:{controls:[...state.controls],omitted8:[...state.omitted8],skips7:state.skips7,fine:[...state.fine],candidate:[...state.candidate],extraBands:[...state.extraBands],fineQueue:[...state.fineQueue],fineTested:[...state.fineTested],detailAccepted:state.detailAccepted,control:state.control,lapse6:state.lapse6},
     pendingRetry:state.pendingRetry,checks:[...state.checks],weakTrials:[...state.weakTrials],finalVote:state.finalVote,uncertain:state.uncertainV5,
     deltas:[...state.deltas], posteriors:state.posteriors.map(p => new Float64Array(p)), posteriorStats:state.posteriorStats.map(x => ({...x})),
@@ -739,7 +742,7 @@ function snapshotBlindState() {
   };
 }
 function restoreBlindState(x) {
-  state.mix=x.mix;state.used9=x.used9.map(v=>({...v}));state.overlap9=x.overlap9;
+  state.joint=x.joint;state.mix=x.mix;state.used9=x.used9.map(v=>({...v}));state.overlap9=x.overlap9;
   state.bandAltIdx=[...x.bandAltIdx];
   if(state.source==='file'&&state.bandClipAlts&&state.bandClips){
     state.bandAltIdx.forEach((index,i)=>{
@@ -790,6 +793,7 @@ function cancelObservation(pos){
   state.trialLog[pos]={...src,cancelled:true};
   state.bandTrialCounts=zeros();
   for(const obs of state.trialLog)if(!obs.cancelled)state.bandTrialCounts[obs.bandIdx]++;
+  if(state.joint){Joint6.replay(pos);return true}
   state.posteriors[i]=Float64Array.from(src.prior);
   state.posteriorStats[i]=posteriorMeanSd(state.posteriors[i]);
   state.deltas[i]=state.posteriorStats[i].mean;
@@ -885,10 +889,10 @@ function submitChoice(choice) {
     state.phase=afterBands();prepareRound();return;
   }
   const bandIdx = r.bandIdx;
-  const prior=Array.from(state.posteriors[bandIdx]),weak=weakBand(bandIdx,r);
+  const prior=state.joint||Array.from(state.posteriors[bandIdx]),weak=weakBand(bandIdx,r);
   const strength=observationStrength(bandIdx,weak),lapse=lapseRate();
   if(weak)state.weakTrials[bandIdx]++;
-  const prediction=updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
+  const prediction=state.joint?Joint6.observe(state.profileA,state.profileB,choice,strength,lapse):updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
   state.trialLog.push({ heardMs:[state.heardMsA,state.heardMsB], ...r, choice,prior,prediction,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
   state.indivTrials++;  state.roundCount++;
   state.bandTrialCounts[bandIdx] = (state.bandTrialCounts[bandIdx] || 0) + 1;

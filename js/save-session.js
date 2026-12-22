@@ -100,7 +100,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     name: label,
     date: new Date().toLocaleDateString('ms-MY', { day:'2-digit', month:'short', year:'numeric' }),
     learning:fromTestRun&&state.learning?freshLearning():null,
-    mode: fromTestRun&&state.learning?'Test & Learn':fromTestRun&&state.hybrid?'Slider A/B':'Quick Precision',
+    mode: fromTestRun&&state.joint?'Eksperimen 6D':fromTestRun&&state.learning?'Test & Learn':fromTestRun&&state.hybrid?'Slider A/B':'Quick Precision',
     mix:fromTestRun&&(state.hybrid||state.learning)?state.mix:null,
     deltas: [...deltasToSave], deltaCurve,fine,
     frCurve: frToSave,
@@ -110,12 +110,12 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     peakHz:fromTestRun?state.runPeak:null,review,confidence: confidence || null,
     catchPassed,
     posteriorStats: fromTestRun ? (state.posteriorStats || []).map(x => ({mean:x.mean, sd:x.sd})) : null,
-    posteriorDistributions: fromTestRun&&!state.hybrid ? (state.posteriors || []).map(p => Array.from(p)) : null,
+    posteriorDistributions: fromTestRun&&!state.hybrid&&!state.joint ? (state.posteriors || []).map(p => Array.from(p)) : null,
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
     subHz,diagnostics,fitNote:fromTestRun?state.fitNote:'',
-    testEngine: fromTestRun ? (state.learning?'learn-1':state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
+    testEngine: fromTestRun ? (state.joint?'joint6':state.learning?'learn-1':state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
     apreVersion: 1,
   };
   state.sessions.unshift(session);
