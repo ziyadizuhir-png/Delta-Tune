@@ -4,7 +4,7 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 
 ## Beta 5 · Sine Sweep
 
-Seret skala logaritma 1–12 kHz atau tekan Main untuk sweep 20 saat. Laras dengan « / » dalam langkah 50 Hz. Tandakan T di puncak. S dan E pilihan untuk anggaran lebar. Semak sehingga dua peak dengan tiga nada. Di tepi julat, kedua-dua nada rujukan berada di sebelah yang sama supaya tiada nada keluar daripada julat. Nada kedua sentiasa frekuensi yang sedang diuji. Skala menunjukkan kedudukan nada dan tanda, bukan ukuran respons telinga.
+Seret skala logaritma 1–12 kHz atau tekan Main untuk sweep 20 saat. Laras dengan −50 Hz atau +50 Hz dalam langkah 50 Hz. Tandakan T di puncak. S dan E pilihan untuk anggaran lebar. Semak sehingga dua peak dengan tiga nada. Di tepi julat, kedua-dua nada rujukan berada di sebelah yang sama supaya tiada nada keluar daripada julat. Nada kedua sentiasa frekuensi yang sedang diuji. Skala menunjukkan kedudukan nada dan tanda, bukan ukuran respons telinga.
 
 ## Test & Learn
 
