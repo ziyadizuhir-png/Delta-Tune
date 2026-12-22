@@ -134,3 +134,7 @@ Pada HTTPS atau localhost, Auto-Clip menghantar sehingga 128 bingkai FFT setiap 
 Versi ini membetulkan pendaraban kompleks FFT JavaScript untuk Auto-Clip dan penjana pink noise. Pemilihan vokal stereo turut mengambil kira kedudukan suara di tengah pada setengah saat pertama. Klip baharu boleh berbeza daripada versi terdahulu. Sesi lama kekal seperti disimpan.
 
 Fail js/fft-binary.js sudah disediakan untuk penggunaan luar talian. Selepas menyunting dsp/fft.wat, jalankan `sh dsp/build.sh` dengan wat2wasm daripada WABT 1.0.39 dalam PATH. Jalankan `python tests/worker.py` dengan Playwright dan Chromium untuk menyemak spektrum, kesetaraan keputusan, pembatalan dan laluan sandaran.
+
+### Paparan mudah alih
+
+Susun atur mengikut lebar dan tinggi paparan yang tersedia. S24 Ultra digunakan sebagai rujukan reka bentuk, tanpa pengesanan model telefon. Uji dengan `python tests/responsive.py` dari akar repositori. Semak juga peranti sebenar dalam Chrome dan PWA, termasuk selepas putaran skrin, perubahan saiz fon dan semasa papan kekunci terbuka.

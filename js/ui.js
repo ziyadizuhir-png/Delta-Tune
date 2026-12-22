@@ -1143,3 +1143,16 @@ $('extraFiles').onchange=async e=>{
    if(job===trackJob){clearExtraTracks();showToast('Pilih fail yang boleh dimainkan, minimum 8 saat dengan 6 saat muzik yang jelas.','amber')}
  }finally{if(job===trackJob){state.loadingExtra=false;refreshSetup()}}
 };
+
+// Reserve the actual sticky areas when controls wrap or the viewport changes.
+if(typeof ResizeObserver!=='undefined'){
+ const header=document.querySelector('body>header');
+ const chromeSize=new ResizeObserver(entries=>{
+   for(const {target} of entries){
+     const h=target.offsetHeight;
+     if(h)document.documentElement.style.setProperty(target===header?'--header-h':'--vote-h',h+'px');
+   }
+ });
+ chromeSize.observe(header);
+ chromeSize.observe(decisions);
+}
