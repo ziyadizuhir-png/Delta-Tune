@@ -397,9 +397,20 @@ $('refineMoreBtn').addEventListener('click', () => {
   const sel = getSelectedSessions();
   if(sel.length!==1){showToast('Pilih satu sesi IEM untuk diperhalusi.','amber');return}
   if(sel[0].testEngine==='slider-1')return showToast('Gunakan pelarasan pada graf untuk profil slider.','amber');
+  if(isDraft(sel[0]))return recheckDraft(sel[0].id);
   state.lastSavedSessionId=sel[0].id;
   startBlindTest(true);
 });
+function recheckDraft(id){
+  const s=state.sessions.find(x=>x.id===id);
+  if(!isDraft(s)||s.archived||s.testEngine==='slider-1'||state.testActive)return showToast('Semak sesi aktif dahulu.','amber');
+  if(state.source==='file'&&(!state.customBuffer||state.analyzing||state.loadingExtra)){
+    goToStep(1);return showToast('Sediakan lagu dahulu, kemudian buka semula tab Sesi.','amber');
+  }
+  if(!confirm('Semak semula draf dalam sehingga 17 pusingan? Kekalkan IEM dan pemasangan yang sama. Semakan merangkumi ulangan, kawalan EQ sama dan pilihan akhir. Jika bukti belum cukup, draf asal kekal.'))return;
+  state.lastSavedSessionId=id;
+  startBlindTest(true);
+}
 $('restartAllBtn').addEventListener('click', () => goToStep(1));
 $('saveCurrentSessionBtn').addEventListener('click', () => {
   const n = prompt('Nama IEM untuk sesi ini:', $('iemNameInput').value.trim());

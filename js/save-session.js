@@ -39,6 +39,14 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     contrastDb:o.window7?.contrastDb,clipQuality:o.clip9?.quality,offset:o.clip9?.start,cancelled:obs?.cancelled};
   }):[];
   if (existing) {
+    const rechecked=state.recheckingDraft&&isDraft(existing);
+    if(rechecked){
+      const reason=draftCheckFailure(review,confidence,counts);
+      if(reason){
+        selectSaved(existing);state.hasUnsavedTestRun=false;
+        showToast(reason+'. Draf asal dikekalkan.','amber');return;
+      }
+    }
     const recovered=state.recovering&&recoveryBand(existing)===state.focusBand&&
       review.controls.length===1&&review.controls[0]===true&&review.weak===0&&
       review.decisive>=2&&counts.every(n=>n>=2)&&!review.biased;
@@ -63,8 +71,13 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     state.sessions.push(previous);
     if(review){
       review.previous=existing.review?.flags?.length||0;
-      if(review.previous)review.flags.push('Sesi asal pernah ditanda. Sahkan dengan ujian baharu');
-      if(recovered){
+      if(review.previous&&!rechecked)review.flags.push('Sesi asal pernah ditanda. Sahkan dengan ujian baharu');
+      if(rechecked){
+        review.rechecked=true;
+        review.previousQuality=existing.confidence?.quality;
+        // Same conservative ceiling as targeted recovery.
+        confidence.quality=Math.min(74,confidence.quality);
+      }else if(recovered){
         confidence.quality=Math.min(74,confidence.quality);
         review.flags=['Draf dipulihkan · semak bunyi sebelum eksport'];
         review.recovered=true;
@@ -87,7 +100,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.bandTrialCounts = counts;
     existing.sensitivityV5=[...(state.sensitivityV5||[])];
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
-    if(recovered)existing.draft=false;
+    if(recovered||rechecked)existing.draft=false;
     existing.subHz=subHz;existing.diagnostics=diagnostics;
     delete existing.listener6;delete existing.model6;
     existing.learning=null;existing.mix=null;existing.mode='Diperhalusi';

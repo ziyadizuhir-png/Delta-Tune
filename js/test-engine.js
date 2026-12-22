@@ -32,7 +32,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return state.useJoint&&!state.cross?25:state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { if(state.refining&&state.recheckingDraft&&!state.cross)return 17; return state.useJoint&&!state.cross?25:state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
 
@@ -113,8 +113,9 @@ function proceedBand(){
    state.phase='control';return prepareRound();
  }
  const n=state.indivTrials;
- if(!state.refining && (n===state.controlAt||n===state.secondControl)){state.phase='control';return prepareRound()}
- if(!state.refining && (state.hybrid?(n===5||n===8):(n===7||n===12))){
+ const verify=!state.refining||state.recheckingDraft;
+ if(verify && (n===state.controlAt||n===state.secondControl)){state.phase='control';return prepareRound()}
+ if(verify && (state.hybrid?(n===5||n===8):(n===7||n===12))){
    const src=nextCheck();
    if(src){state.catchTrialState.sourceTrial=src;state.phase='catch';return prepareRound()}
  }
@@ -504,6 +505,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   state.runHoldout=finalIndex<0?state.runTracks.pop()||null:state.runTracks.splice(finalIndex,1)[0];
   state.mix=null;
   state.runHz=extra?sessionBands(priorSession)[0].freq:60;
+  state.recheckingDraft=!!(extra&&!focus&&!detail&&isDraft(priorSession));
   state.recovering=!!(focus&&isDraft(priorSession));
   state.focusBand=focus?mode:null;state.detailOnly=detail;
   state.autoLevel=true;setAutoLevelBtn();
@@ -534,7 +536,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
     state.runFr=old?.frCurve||null;state.runRig=old?.measurementRig||'unknown';state.runFrName=old?.frName||'';
     state.fine=[...fineOf(old)];
     const samePeaks=JSON.stringify(sessionCuts(old?.peakHz))===JSON.stringify(sessionCuts(state.runPeak));
-    if(samePeaks&&validDistributions(old?.posteriorDistributions)){
+    // Keep the draft as a starting point, without inheriting its certainty or counts.
+    if(!state.recheckingDraft&&samePeaks&&validDistributions(old?.posteriorDistributions)){
       state.inheritedCounts=[...(old.bandTrialCounts||zeros())];
       state.posteriors=old.posteriorDistributions.map(p=>{const z=p.reduce((a,b)=>a+b,0);return Float64Array.from(p,v=>v/z);});
       state.posteriorStats=state.posteriors.map(posteriorMeanSd);state.deltas=state.posteriorStats.map(x=>x.mean);
@@ -920,6 +923,7 @@ function shouldFinishBlind(){
       live.every(i=>counts[i]>=2&&(weakBand(i)||state.posteriorStats[i].sd<=1.2)));
  }
  if(state.omitted8.every(x=>x>=2))return true;
+ if(state.refining&&state.recheckingDraft)return state.indivTrials>=12;
  if(state.refining)return (state.indivTrials>=6&&stats.avg<=.50)||state.indivTrials>=10;
  if(!state.refining && state.extraBands.length && state.indivTrials<16)return false;
  if(state.source==='file'&&state.autoClip&&state.indivTrials>=12&&state.catchPassed===true&&

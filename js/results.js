@@ -297,6 +297,7 @@ function renderSessionsPanel(skipList = false) {
           ${badge}
         </div>
         ${(s.excludeLearning||learningPool([s],s.measurementRig).length)?`<label class="fineprint"><input type="checkbox" data-learn-id="${esc(s.id)}" ${s.excludeLearning?'':'checked'}> Guna untuk pembelajaran</label>`:''}
+        ${isDraft(s)&&!s.archived&&s.testEngine!=='slider-1'?'<button class="recover6" data-recheck="'+esc(s.id)+'">Halus Lagi · Semak Draf →</button>':''}
         ${recoveryBand(s)>=0?'<button class="recover6" data-recover="'+esc(s.id)+'">Pulihkan · '+BANDS[recoveryBand(s)].name+' →</button>':''}
         ${s.frCurve?`<label class="text-xs text-dt-muted">Rig FR <select data-session-rig="${esc(s.id)}" class="bg-dt-card text-white rounded-lg px-2 py-2">${['unknown','711','5128','other'].map(k=>`<option value="${k}" ${k===(s.measurementRig||'unknown')?'selected':''}>${({unknown:'Sahkan rig',other:'Lain-lain'})[k]||k}</option>`).join('')}</select></label>`:''}
         <div class="flex items-center gap-2 pt-2 border-t border-dt-border/60 text-[11px]">
@@ -338,6 +339,7 @@ function renderSessionsPanel(skipList = false) {
   list.querySelectorAll('[data-fr-session]').forEach(b => b.addEventListener('click', () => {
     state.replaceFrTargetId = b.dataset.frSession; $('replaceFrInput').click();
   }));
+  list.querySelectorAll('[data-recheck]').forEach(b=>b.onclick=()=>recheckDraft(b.dataset.recheck));
   list.querySelectorAll('[data-recover]').forEach(b=>b.onclick=()=>recoverDraft(b.dataset.recover));
   list.querySelectorAll('[data-delete-session]').forEach(b => b.addEventListener('click', () => {
     const s = state.sessions.find(x => x.id === b.dataset.deleteSession); if (!s) return;

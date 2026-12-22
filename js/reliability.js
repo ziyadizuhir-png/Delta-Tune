@@ -21,7 +21,7 @@ function reviewSession(){
  // Compare sequential predictions against uniform A/B/TIE responses.
  // This is a heuristic with adaptive trials, not a significance test.
  const predicted=evidence.filter(x=>x.prediction>0&&Number.isFinite(x.prediction));
- const logFit=!state.refining&&predicted.length>=NB*2
+ const logFit=(!state.refining||state.recheckingDraft)&&predicted.length>=NB*2
    ? predicted.reduce((sum,x)=>sum+Math.log(3*x.prediction),0):null;
  const poorFit=logFit!==null&&logFit < -Math.log(10);
  const belowChance=logFit!==null&&logFit<0;
@@ -58,7 +58,7 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
  // Heuristic evidence score, independent of the final preference and UI wording.
  // Reversing a preference outright is stronger evidence than choosing a tie.
  const contradictions=state.checks.filter(c=>c.valid&&c.contradiction).length;
- let reliability=state.refining?1:1-.22*(d.valid-d.passed)-.12*contradictions-.11*Math.max(0,2-d.valid);
+ let reliability=state.refining&&!state.recheckingDraft?1:1-.22*(d.valid-d.passed)-.12*contradictions-.11*Math.max(0,2-d.valid);
  reliability*=d.failures===2 ? .45 : d.failures===1 ? .94 : 1;
  if(d.controls.includes(null))reliability*=.96;
  if(d.biased)reliability *= (d.passed===2 && !d.failures) ? .90 : .35;
@@ -75,6 +75,16 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
 function initialCompareMode(){return 'flat'}
 
 // A failed control is never forgiven solely because the session is near 55.
+function draftCheckFailure(d,confidence,counts){
+ if(d.contextChanged)return 'Keadaan ujian berubah';
+ if(d.controls.length!==2||!d.controls.every(x=>x===true))return 'Kedua-dua kawalan EQ sama perlu sepadan';
+ if(d.valid!==2||d.passed!==2)return 'Perlu dua ulangan yang sah dan sepadan';
+ if(d.weak||counts.length!==NB||!counts.every(n=>n>=2))return 'Perlu dua perbandingan yang jelas bagi setiap jalur';
+ if(d.biased||d.indeterminate||d.belowChance)return 'Corak pilihan belum cukup meyakinkan';
+ if(d.validation!=='target')return 'EQ belum dipilih dalam semakan akhir';
+ if(!(confidence?.quality>=55))return 'Skor kualiti masih di bawah 55';
+ return '';
+}
 function recoveryBand(s){
  const d=s?.review;
  if(s?.archived||!isDraft(s)||!(s.confidence?.quality>=45)||!d||d.refined||d.validation!=='target'||
