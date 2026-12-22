@@ -10,7 +10,7 @@ function renderReview(){
  reviewBox.append(uiElement('strong','',title));
  if(reports.length===1){
    const d=reports[0],outcome=({stock:'Asal dipilih',target:'EQ dipilih',tie:'Setara',unknown:'Tak dapat bezakan'})[d.validation]||'Belum disahkan';
-   reviewBox.append(uiElement('p','',(d.rechecked?'Draf dipulihkan · '+d.passed+'/'+d.valid+' ulangan sepadan':d.refined?'Halus lagi':d.passed+'/'+d.valid+' ulangan sepadan')+' · '+outcome));
+   reviewBox.append(uiElement('p','',(d.rechecked?'Draf dipulihkan · '+d.passed+'/'+d.valid+' ulangan sepadan':d.refined?'Halus lagi':d.valid?d.passed+'/'+d.valid+' ulangan sepadan':'Tiada ulangan sah')+' · '+outcome));
  }else reviewBox.append(uiElement('p','',reports.length+' sesi disemak'));
  if(flags.length)reviewBox.append(uiElement('p','',flags.join('. ')+'.'));
  const info=fold('Butiran semakan',uiElement('p','','Semakan akhir membandingkan profil pilihan dengan bunyi asal. Ia tidak mengesahkan target gabungan atau EQ untuk IEM lain.'));
@@ -35,10 +35,29 @@ function renderReview(){
      const thin=BANDS.filter((b,i)=>session.bandTrialCounts[i]<2);
      if(thin.length)reviewBox.append(uiElement('p','','Pelarasan terhad · '+thin.map(b=>b.name).join(', ')));
    }
-   if(Number.isFinite(c?.quality))info.lastChild.append(uiElement('p','',session.name+' · Skor kualiti '+(d.rechecked&&Number.isFinite(d.previousQuality)?d.previousQuality+' → ':'')+c.quality+'/100'+(isDraft(session)?' · Draf':d.rechecked?' · Maksimum 74 selepas pemulihan':'')));
-   if(c)info.lastChild.append(uiElement('p','',session.name+' · Ketidakpastian anggaran '+c.sd.toFixed(2)+' dB'+(Number.isFinite(c.reliability)?' · Konsistensi '+c.reliability+'/100 · Kekuatan anggaran '+c.estimate+'/100':'')));
+   const controls=Array.isArray(d.controls)?d.controls:[];
+   const answered=controls.filter(x=>typeof x==='boolean');
+   const extra=c?.method==='evidence-6b2'?controlPlan(controls):0;
+   if(extra){
+     const note=!verifiedChecks(d)?'Perlu dua kawalan sepadan dan tiga ulangan yang konsisten.':
+       extra===2?'Kawalan tambahan dan ulangan sepadan. Skor dihadkan kepada 64 kerana kedua-dua kawalan awal tidak sepadan atau dilangkau.':
+       'Kawalan tambahan dan tiga ulangan sepadan.';
+     info.lastChild.append(uiElement('p','',note));
+   }
+   if(Number.isFinite(c?.quality)){
+     const prior=d.rechecked&&Number.isFinite(d.previousQuality)?d.previousQuality+' → ':'';
+     const note=isDraft(session)?' · Draf':d.rechecked&&extra!==2?' · Maksimum 74 selepas pemulihan':'';
+     info.lastChild.append(uiElement('p','',session.name+' · Skor kualiti '+prior+c.quality+'/100'+note));
+   }
+   if(c){
+     const score=d.valid||answered.length?' · Skor semakan '+c.reliability+'/100':' · Tiada semakan konsistensi';
+     info.lastChild.append(uiElement('p','',session.name+' · Ketidakpastian anggaran '+c.sd.toFixed(2)+' dB'+(Number.isFinite(c.reliability)?score+' · Kekuatan anggaran '+c.estimate+'/100':'')));
+   }
    const desc=d.detailCount?(d.detail?'Pelarasan treble dipilih':'Treble asas dikekalkan'):'Tiada ujian treble tambahan';
-   info.lastChild.append(uiElement('p','',session.name+' · '+desc+' · Kawalan EQ sama '+(Array.isArray(d.controls)?d.controls.filter(Boolean).length+'/'+d.controls.length+' sepadan, '+d.controls.filter(x=>x===null).length+' dilangkau':d.control==null?'tidak diuji':d.control?'sepadan':'tidak sepadan')));
+   const summary=answered.length?answered.filter(Boolean).length+'/'+answered.length+' sepadan':
+     controls.length?'tiada jawapan':d.control==null?'tidak diuji':d.control?'sepadan':'tidak sepadan';
+   const skipped=controls.length-answered.length;
+   info.lastChild.append(uiElement('p','',session.name+' · '+desc+' · Kawalan EQ sama '+summary+(skipped?', '+skipped+' dilangkau':'')));
    if(session.fine?.some(v=>v))info.lastChild.append(uiElement('p','',DETAIL.map((b,i)=>b.freq+' Hz '+fineOf(session)[i].toFixed(2)+' dB').join(' · ')));
  }
  reviewBox.append(info);
@@ -69,7 +88,7 @@ function renderReview(){
 const passLabel=uiElement('label','passLabel');
 
 passLabel.textContent='Dengar semua sampel, kemudian tukar bebas.';
-launch.prepend(uiElement('p','fineprint','Ada sampel yang sama. Pilih “Sama suka” jika setara. Jika tak pasti, langkau tanpa meneka.'));
+launch.prepend(uiElement('p','fineprint','Pilih “Setara” jika bunyi sama atau kedua-duanya sama sedap. Pilih “Tak pasti · Langkau” jika belum boleh menilai.'));
 options.lastElementChild.prepend(passLabel);
 loadSessions();
 loadNotches();

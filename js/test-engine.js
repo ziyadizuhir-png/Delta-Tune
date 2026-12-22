@@ -32,7 +32,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { if(state.refining&&state.recheckingDraft&&!state.cross)return 17; return state.useJoint&&!state.cross?25:state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { if(state.refining&&state.recheckingDraft&&!state.cross)return 20; return state.useJoint&&!state.cross?28:state.learning?29:state.hybrid?25: !state.refining ? 31 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
 
@@ -98,7 +98,7 @@ function stimulusKey(){
  return [state.source,state.source==='file'?state.trackSerial:0,state.autoClip,state.autoLevel,state.volume].join('|');
 }
 function initChecks(){
- state.overlap9=false;state.used9=[];state.omitted8=zeros();state.skips7=0;state.control=null;state.controls=[];state.secondControl=9+Math.floor(Math.random()*2);state.lapse6=.04;state.fine=fine0();state.candidate=fine0();state.fineQueue=[];state.fineTested=[];state.controlAt=4+Math.floor(Math.random()*2);state.detailAccepted=null;state.extraBands=[];
+ state.overlap9=false;state.used9=[];state.omitted8=zeros();state.skips7=0;state.control=null;state.controls=[];state.secondControl=6+2*Math.floor(Math.random()*2);state.lapse6=.04;state.fine=fine0();state.candidate=fine0();state.fineQueue=[];state.fineTested=[];state.controlAt=3+Math.floor(Math.random()*2);state.detailAccepted=null;state.extraBands=[];
  state.checks=[];state.finalVote=null;state.weakTrials=zeros();state.pendingRetry=null;
  state.passOrder=[];state.trialContext=stimulusKey();
 }
@@ -114,8 +114,13 @@ function proceedBand(){
  }
  const n=state.indivTrials;
  const verify=!state.refining||state.recheckingDraft;
- if(verify && (n===state.controlAt||n===state.secondControl)){state.phase='control';return prepareRound()}
- if(verify && (state.hybrid?(n===5||n===8):(n===7||n===12))){
+ // Plan from the first two controls only. No retries until a desired answer.
+ const extra=controlPlan(state.controls);
+ const control=n===state.controlAt||n===state.secondControl||
+   (extra>=1&&n===(state.hybrid?5:9))||(extra===2&&n===(state.hybrid?7:11));
+ if(verify&&control){state.phase='control';return prepareRound()}
+ const repeat=state.hybrid?(n===6||n===8):(n===7||n===12);
+ if(verify&&(repeat||(extra>0&&n===(state.hybrid?9:10)))){
    const src=nextCheck();
    if(src){state.catchTrialState.sourceTrial=src;state.phase='catch';return prepareRound()}
  }
@@ -521,7 +526,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
     state.phase = state.learning?'mix':(state.hybrid||state.useJoint)?'band':'macro';
     if(state.learning&&$('useHistory').checked)state.prediction=learnFor(state.runFr,state.runRig,state.sessions);
     state.macroIdx = 0;
-    if(state.hybrid){state.controlAt=3;state.secondControl=7}
+    if(state.hybrid){state.controlAt=2;state.secondControl=4}
   } else {
     state.refining = true; state.history = [];
     state.phase = 'band'; state.macroIdx = 3;
@@ -918,6 +923,7 @@ function shouldFinishBlind(){
  }
  if(state.pendingRetry)return false;
  if(state.hybrid){
+   if(controlPlan(state.controls)>0&&state.indivTrials<9&&!state.omitted8.slice(2).every(x=>x>=2))return false;
    const live=[2,3,4,5].filter(i=>state.omitted8[i]<2);
    return !live.length||state.indivTrials>=12||(state.indivTrials>=8&&!state.extraBands.length&&
       live.every(i=>counts[i]>=2&&(weakBand(i)||state.posteriorStats[i].sd<=1.2)));

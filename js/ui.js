@@ -407,7 +407,7 @@ function recheckDraft(id){
   if(state.source==='file'&&(!state.customBuffer||state.analyzing||state.loadingExtra)){
     goToStep(1);return showToast('Sediakan lagu dahulu, kemudian buka semula tab Sesi.','amber');
   }
-  if(!confirm('Semak semula draf dalam sehingga 17 pusingan? Kekalkan IEM dan pemasangan yang sama. Semakan merangkumi ulangan, kawalan EQ sama dan pilihan akhir. Jika bukti belum cukup, draf asal kekal.'))return;
+  if(!confirm('Semak semula draf dalam sehingga 20 pusingan? Kekalkan IEM dan pemasangan yang sama. Semakan merangkumi ulangan, kawalan EQ sama dan pilihan akhir. Jika bukti belum cukup, draf asal kekal.'))return;
   state.lastSavedSessionId=id;
   startBlindTest(true);
 }
@@ -652,7 +652,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 5</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 5</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 31 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -720,7 +720,7 @@ probeText.setAttribute('aria-hidden','true');
 $('unsureV5').textContent='↻ Ulang semua';
 decisions.className='response';
 const vote=decisions.lastElementChild;vote.className='votes';
-const skip7=uiElement('button','', 'Tak dapat bezakan · Langkau');
+const skip7=uiElement('button','', 'Tak pasti · Langkau');
 skip7.id='skip7';skip7.type='button';skip7.disabled=true;
 skip7.onclick=()=>submitChoice('SKIP');
 const toolsRow=uiElement('div','listenTools');toolsRow.append($('unsureV5'),options);decisions.append(skip7);
@@ -1038,9 +1038,9 @@ const mixMode=uiElement('label','mixMode');
 mixMode.innerHTML='<input id="manualMix" type="checkbox"><span>Slider A/B<small>Laras sendiri tilt, bass dan sub-bass selepas ujian empat jalur.</small></span>';
 src.after(mixMode);
 function updateModeHint(){
- hero.querySelector('p').textContent=$('learnMode').checked?'5 slider · 6 jalur · Sehingga 26 pusingan':
-   $('manualMix').checked?'4 jalur automatik · 3 slider · Sehingga 22 pusingan':
-   location.hash==='#joint6'?'Eksperimen 6D · Satu jalur setiap pilihan · Sehingga 25 pusingan':'4–5 min · Sehingga 28 pusingan';
+ hero.querySelector('p').textContent=$('learnMode').checked?'5 slider · 6 jalur · Sehingga 29 pusingan':
+   $('manualMix').checked?'4 jalur automatik · 3 slider · Sehingga 25 pusingan':
+   location.hash==='#joint6'?'Eksperimen 6D · Satu jalur setiap pilihan · Sehingga 28 pusingan':'4–5 min · Sehingga 31 pusingan';
 }
 $('manualMix').onchange=updateModeHint;
 const learnModeBox=uiElement('label','mixMode');

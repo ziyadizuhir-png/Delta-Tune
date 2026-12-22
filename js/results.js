@@ -45,7 +45,7 @@ function updateRoundUI() {
     }
   }
   $('probeInstructionV5').hidden=!probe;$('probeInstructionV5').textContent=probe?'Saringan sensitiviti: dua bunyi sama, satu berbeza. Pilih bunyi yang berbeza, bukan yang paling sedap.':'';
-  $('chooseTieBtn').querySelector('span').textContent=probe?'Pilih C':'Sama suka';
+  $('chooseTieBtn').querySelector('span').textContent=probe?'Pilih C':'Setara';
   $('autoToggleBtn').disabled=probe||!!state.passOrder?.length; $('autoLevelBtn').disabled=true; $('autoClipBtn').disabled=probe||!!state.cross;
 
 }

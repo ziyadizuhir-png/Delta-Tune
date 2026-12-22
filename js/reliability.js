@@ -1,7 +1,15 @@
+// A skip is missing evidence. A mismatch is an observed preference on equal EQ.
+function controlPlan(controls){
+ return controls.length<2?0:2-controls.slice(0,2).filter(x=>x===true).length;
+}
+function requiredRepeats(controls){return controlPlan(controls)>0?3:2}
+function verifiedChecks(d){
+ return d.controls.filter(x=>x===true).length>=2&&d.valid>=requiredRepeats(d.controls)&&d.passed===d.valid;
+}
 function recordControl(value){
  state.controls.push(value);
  const valid=state.controls.filter(x=>typeof x==='boolean');
- state.control=valid.length===2?valid.some(Boolean):null;
+ state.control=valid.length>=2?valid.filter(Boolean).length>=2:null;
  updateLapse();
 }
 function isDraft(s){
@@ -28,18 +36,19 @@ function reviewSession(){
  const flags=[];
  if(poorFit)flags.push('Corak pilihan sukar diramal');
  if(state.overlap9)flags.push('Semakan akhir berkongsi sebahagian petikan ujian');
- if(state.skips7)flags.push('Tak dapat bezakan · '+state.skips7+' pusingan A/B');
+ if(state.skips7)flags.push('Dilangkau · '+state.skips7+' pusingan A/B');
  if(state.uncertainV5>=4)flags.push('Banyak ulangan dengar. Rehat jika penat');
  const controls=state.controls||[],failures=controls.filter(x=>x===false).length;
- if(failures)flags.push(failures===2?'Kedua-dua kawalan tidak sepadan':'Satu kawalan tidak sepadan');
+ if(failures)flags.push(failures+' kawalan EQ sama tidak sepadan');
  if(controls.includes(null))flags.push('Kawalan dilangkau');
+ if(controlPlan(controls)&&controls.filter(x=>x===true).length<2)flags.push('Belum cukup dua kawalan sepadan');
  if(state.detailAccepted && state.fineTested.length && state.source==='file'&&weakBand(5))flags.push('Treble perlu disemak');
  if(state.finalVote==='unknown')flags.push('EQ akhir belum disahkan');
  if(!state.finalVote)flags.push('Sesi tamat awal');
  if(!state.refining&&state.bandTrialCounts.slice(state.hybrid?2:0).some(n=>n<2))flags.push('Liputan belum lengkap');
  if(n && decisive<=evidence.length*.25)flags.push('Terlalu banyak jawapan setara untuk membezakan pilihan');
  if(a+b>=6 && Math.max(a,b)/(a+b)>=.9)flags.push('Pilihan berat sebelah A atau B');
- if(!state.refining && valid.length<2)flags.push('Semakan ulangan terhad');
+ if((!state.refining||state.recheckingDraft) && valid.length<requiredRepeats(controls))flags.push('Semakan ulangan terhad');
  if(valid.length>passed)flags.push('Pilihan berubah semasa ulangan');
  if(weak)flags.push('Bukti terhad pada sesetengah jalur');
  const contextChanged=state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey());
@@ -57,18 +66,32 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
  const estimate=100*(.65*Math.max(0,1-avg/3)+.35*coverage);
  // Heuristic evidence score, independent of the final preference and UI wording.
  // Reversing a preference outright is stronger evidence than choosing a tie.
+ const screened=!state.refining||state.recheckingDraft;
+ const verified=verifiedChecks(d);
  const contradictions=state.checks.filter(c=>c.valid&&c.contradiction).length;
- let reliability=state.refining&&!state.recheckingDraft?1:1-.22*(d.valid-d.passed)-.12*contradictions-.11*Math.max(0,2-d.valid);
- reliability*=d.failures===2 ? .45 : d.failures===1 ? .94 : 1;
- if(d.controls.includes(null))reliability*=.96;
- if(d.biased)reliability *= (d.passed===2 && !d.failures) ? .90 : .35;
+ let reliability=screened?Math.max(0,1-.22*(d.valid-d.passed)-.12*contradictions-.11*Math.max(0,requiredRepeats(d.controls)-d.valid)):1;
+ // Heuristic weights, not calibrated probabilities. Keep unresolved failures conservative.
+ reliability*=d.failures>=2&&!verified ? .45 :Math.pow(.94,d.failures);
+ reliability*=Math.pow(.96,d.controls.filter(x=>x===null).length);
+ if(d.biased)reliability *= (d.passed>=2 && d.passed===d.valid && !d.failures) ? .90 : .35;
  let quality=Math.round(estimate*reliability);
- const repeatIssue=d.valid<2||d.passed<d.valid;
+ const repeatIssue=d.valid<requiredRepeats(d.controls)||d.passed<d.valid;
+ if(screened){
+   const extra=controlPlan(d.controls);
+   if(d.controls.filter(x=>x===true).length<2||extra&&!verified)quality=Math.min(54,quality);
+   if(extra){
+     if(d.biased||d.contextChanged||d.belowChance)quality=Math.min(54,quality);
+     if(extra===2){
+       quality=Math.min(64,quality);
+       if(d.weak||coverage<1||d.validation!=='target')quality=Math.min(54,quality);
+     }
+   }
+ }
  if(!state.refining&&[d.belowChance,repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
  const focused=state.focusBand!=null;
  if(!d.validation||(!state.detailOnly&&(d.indeterminate||d.evidenceCount<(focused?2:3)))||(!state.refining&&coverage<.66))quality=Math.min(49,quality);
- if(!state.refining&&d.valid===2&&!d.passed)quality=Math.min(50,quality);
- return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-6b1'};
+ if(!state.refining&&d.valid>=2&&!d.passed)quality=Math.min(50,quality);
+ return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-6b2'};
 }
 
 // Always let the listener opt into preview after hearing the original.
@@ -77,8 +100,8 @@ function initialCompareMode(){return 'flat'}
 // A failed control is never forgiven solely because the session is near 55.
 function draftCheckFailure(d,confidence,counts){
  if(d.contextChanged)return 'Keadaan ujian berubah';
- if(d.controls.length!==2||!d.controls.every(x=>x===true))return 'Kedua-dua kawalan EQ sama perlu sepadan';
- if(d.valid!==2||d.passed!==2)return 'Perlu dua ulangan yang sah dan sepadan';
+ if(d.controls.filter(x=>x===true).length<2)return 'Perlu dua kawalan EQ sama yang sepadan';
+ if(!verifiedChecks(d))return 'Perlu '+requiredRepeats(d.controls)+' ulangan yang sah dan sepadan';
  if(d.weak||counts.length!==NB||!counts.every(n=>n>=2))return 'Perlu dua perbandingan yang jelas bagi setiap jalur';
  if(d.biased||d.indeterminate||d.belowChance)return 'Corak pilihan belum cukup meyakinkan';
  if(d.validation!=='target')return 'EQ belum dipilih dalam semakan akhir';
