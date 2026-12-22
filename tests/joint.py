@@ -14,6 +14,11 @@ with sync_playwright() as w:
       for(let i=0;i<3;i++)vote('TIE');
       const initial=state.joint;
       check(initial&&state.phase==='band','opt in');
+      const prior=Joint6.estimate(initial.weights);
+      check(Math.abs(prior.tau-.95)<1e-10&&Math.abs(prior.tie-.65)<1e-10,'prior');
+      const tied=Joint6.update(initial,[3,0,0,0,0,0],[-3,0,0,0,0,0],'TIE',1,.04).model;
+      const fit=Joint6.estimate(tied.weights);
+      check(fit.tie>.65&&fit.tie<.8&&fit.tau!==prior.tau,'regularized adaptation');
       vote('A');check(state.joint.mean.filter(x=>x!==0).length>1,'coupling');
       undoRound();check(JSON.stringify(state.joint)===JSON.stringify(initial),'undo');
       while(state.phase!=='catch'&&state.roundCount<14)vote(state.phase==='control'?'TIE':'A');

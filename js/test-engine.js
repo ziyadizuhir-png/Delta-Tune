@@ -568,8 +568,8 @@ const MACRO_AXES = [
 ];
 // Categorical A/B/TIE psychometric likelihood. A small lapse mixture avoids
 // treating every response as perfectly reliable; the lapse allowance changes with control errors.
-function choiceLikelihoods(theta,gA,gB,lapse=lapseRate()){
-  const tau=.95, tie=.65, diff=Math.abs(gB-theta)-Math.abs(gA-theta), logistic=x=>1/(1+Math.exp(-Math.max(-40,Math.min(40,x))));
+function choiceLikelihoods(theta,gA,gB,lapse=lapseRate(),tau=.95,tie=.65){
+  const diff=Math.abs(gB-theta)-Math.abs(gA-theta), logistic=x=>1/(1+Math.exp(-Math.max(-40,Math.min(40,x))));
   const a=logistic((diff-tie)/tau), b=logistic((-diff-tie)/tau);
   return {A:(1-lapse)*a+lapse/3,B:(1-lapse)*b+lapse/3,TIE:(1-lapse)*Math.max(0,1-a-b)+lapse/3};
 }

@@ -88,6 +88,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
     if(recovered)existing.draft=false;
     existing.subHz=subHz;existing.diagnostics=diagnostics;
+    delete existing.listener6;
     existing.learning=null;existing.mix=null;existing.mode='Diperhalusi';
     existing.testEngine = 'guided-6b1'; existing.apreVersion = 1;
     selectSaved(existing);
@@ -114,6 +115,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
+    ...(fromTestRun&&state.joint?{listener6:Joint6.estimate(state.joint.weights)}:{}),
     subHz,diagnostics,fitNote:fromTestRun?state.fitNote:'',
     testEngine: fromTestRun ? (state.joint?'joint6':state.learning?'learn-1':state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
     apreVersion: 1,
