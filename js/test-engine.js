@@ -21,7 +21,7 @@ function posteriorMeanSd(p) {
   return { mean, sd: Math.sqrt(Math.max(0, v)) };
 }
 function initPosteriors(extra = false) {
-  if(state.useJoint&&!extra)return Joint6.apply(Joint6.initial(state.deltas));
+  if(state.useJoint&&!extra)return Joint6.apply(Joint6.initial());
   const sigma = extra ? 1.5 : 3.0, unifW = extra ? 0.04 : 0.12;
   state.posteriors = state.deltas.map(v => makePrior(v, sigma, unifW));
   state.posteriorStats = state.posteriors.map(posteriorMeanSd);
@@ -32,7 +32,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { return state.useJoint&&!state.cross?25:state.learning?26:state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
 
@@ -515,7 +515,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
     state.fitNote=$('fitNote')?.value.trim()||'';state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
     state.deltas = zeros(); state.history = [];
     state.refining = false; state.lastSavedSessionId = null;
-    state.phase = state.learning?'mix':state.hybrid?'band':'macro';
+    state.phase = state.learning?'mix':(state.hybrid||state.useJoint)?'band':'macro';
     if(state.learning&&$('useHistory').checked)state.prediction=learnFor(state.runFr,state.runRig,state.sessions);
     state.macroIdx = 0;
     if(state.hybrid){state.controlAt=3;state.secondControl=7}
@@ -648,10 +648,10 @@ function chooseNextBand() {
 }
 function setPairForBand(bandIdx,retry=null) {
   if(state.joint){
-    const {a,b,spread,secondary,bits}=Joint6.propose(bandIdx,retry);
+    const {a,b,spread,bits}=Joint6.propose(bandIdx,retry);
     const flip=Math.random()<.5?1:-1;
     [state.profileA,state.profileB]=flip===1?[a,b]:[b,a];
-    return {spread,flip,secondary,bits,gA:state.profileA[bandIdx],gB:state.profileB[bandIdx]};
+    return {spread,flip,bits,gA:state.profileA[bandIdx],gB:state.profileB[bandIdx]};
   }
   const pair=bestPair(bandIdx);
   const spread=Math.max(pair.spread,retry?.minSpread||0);
@@ -714,7 +714,7 @@ function prepareRound() {
     const src = state.catchTrialState.sourceTrial;
     if (!src) { state.catchTrialState.done = true; state.catchTrialState.scheduled = false; state.phase = 'band'; return prepareRound(); }
     state.profileA = [...src.profileB]; state.profileB = [...src.profileA];
-    r = { phase:'catch', secondary:src.secondary,bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
+    r = { phase:'catch', bandIdx:src.bandIdx, spread:src.spread, gA:src.gB, gB:src.gA, expectedChoice:src.choice === 'A' ? 'B' : 'A', sourceTrialId:src.id };
   } else {
     const bandIdx=retry?.band??chooseNextBand(),pair=setPairForBand(bandIdx,retry);
     state.pendingRetry=null;

@@ -1,53 +1,135 @@
-// Experimental assumed-density filter. Each update creates a new model so that
-// history and catch-trial rollback can share old versions without mutation.
+// Self-normalized importance sampling. Share only the fixed particle bank;
+// each vote produces fresh masses so undo and catch replay remain exact.
 const Joint6=(()=>{
+  const N=6000;
   const dot=(a,b)=>a.reduce((v,x,i)=>v+x*b[i],0);
-  const clamp=x=>Math.max(-9,Math.min(9,x));
-  const grid=Array.from({length:49},(_,i)=>(i-24)/5);
-  const total=grid.reduce((v,z)=>v+Math.exp(-z*z/2),0);
-  const nodes=grid.map(z=>[z,Math.exp(-z*z/2)/total]);
-  // Independent three-point priors centred on the legacy parameters. Temper
-  // predictive evidence because there are few votes and uncertain preferences.
+  const snap=x=>Math.max(-9,Math.min(9,Math.round(x*4)/4));
   const params=[.55,.95,1.35].flatMap((tau,i)=>[.3,.65,1].map((tie,j)=>
     ({tau,tie,prior:[.12,.76,.12][i]*[.12,.76,.12][j]})));
   const estimate=weights=>({
     tau:dot(weights,params.map(p=>p.tau)),tie:dot(weights,params.map(p=>p.tie))
   });
-  function initial(center){
-    // AR(1) prior over ordered bands, 2.4 dB marginal standard deviation.
-    return {weights:params.map(p=>p.prior),mean:[...center],cov:center.map((_,i)=>center.map((_,j)=>5.76*.38**Math.abs(i-j)))};
+  let bank;
+  function buildBank(sr,bands){
+    const freqs=LOG_FREQS.filter(f=>f<sr/2),n=freqs.length;
+    const samples=new Float64Array(N*NB),curves=new Float64Array(N*n);
+    const norm=new Float64Array(N),filters=new Map();
+    // An EQ cascade adds in dB. Center each component so their sum is
+    // exactly the mean-removed full response on this logarithmic grid.
+    function filter(i,gain){
+      const key=i*73+Math.round(4*gain)+36;
+      if(!filters.has(key)){
+        const cfg={...bands[i],gain};
+        const curve=Float64Array.from(freqs,f=>PEQEngine.biquadMagDb(f,cfg,sr));
+        const avg=curve.reduce((a,b)=>a+b,0)/n;
+        for(let j=0;j<n;j++)curve[j]-=avg;
+        filters.set(key,{curve});
+      }
+      return filters.get(key);
+    }
+    // Deterministic antithetic draws, independent of A/B randomisation.
+    let seed=62026;
+    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    for(let k=0;k<N;k+=2){
+      let x=0;
+      for(let i=0;i<NB;i++){
+        const z=Math.sqrt(-2*Math.log(1-rand()))*Math.cos(2*Math.PI*rand());
+        x=i ? .38*x+Math.sqrt(1-.38**2)*z:z;
+        const g=snap(2.4*x);
+        samples[k*NB+i]=g;samples[(k+1)*NB+i]=-g;
+        const c=filter(i,g).curve;
+        for(let j=0;j<n;j++)curves[k*n+j]+=c[j];
+      }
+      // Inverting all RBJ gains negates the cascaded response in dB.
+      let v=0;
+      for(let j=0;j<n;j++){
+        const y=curves[k*n+j];
+        curves[(k+1)*n+j]=-y;
+        v+=y*y;
+      }
+      norm[k]=norm[k+1]=v/n;
+    }
+    // Lazy dot products avoid rendering 6000 x 240 points per candidate.
+    function component(i,g){
+      const part=filter(i,g);
+      if(!part.cross){
+        const cross=new Float64Array(N),c=part.curve;
+        for(let k=0;k<N;k+=2){
+          let v=0;
+          for(let j=0;j<n;j++)v+=curves[k*n+j]*c[j];
+          cross[k]=-2*v/n;cross[k+1]=-cross[k];
+        }
+        part.cross=cross;
+      }
+      return part;
+    }
+    function distances(profile){
+      const out=norm.slice(),curve=new Float64Array(n);
+      for(let i=0;i<NB;i++){
+        const {cross,curve:c}=component(i,profile[i]);
+        for(let k=0;k<N;k++)out[k]+=cross[k];
+        for(let j=0;j<n;j++)curve[j]+=c[j];
+      }
+      const v=dot(curve,curve)/n;
+      for(let k=0;k<N;k++)out[k]=Math.sqrt(Math.max(0,out[k]+v));
+      return out;
+    }
+    return {sr,bands,samples,distances};
   }
-  function project(model,a,b){
-    const delta=a.map((x,i)=>x-b[i]),length=Math.hypot(...delta);
-    if(!length)throw Error('Empty joint contrast');
-    const u=delta.map(x=>x/length),cu=model.cov.map(row=>dot(row,u));
-    const sd=Math.sqrt(Math.max(1e-10,dot(u,cu)));
-    return {sd,axis:cu.map(x=>x/sd),mean:dot(model.mean,u),a:dot(a,u),b:dot(b,u)};
+  function summarize(mass,weights){
+    const mean=zeros(),cov=BANDS.map(()=>zeros()),{samples}=bank;
+    for(let k=0;k<N;k++){
+      for(let i=0;i<NB;i++)mean[i]+=samples[k*NB+i]*mass[k];
+    }
+    for(let k=0;k<N;k++){
+      for(let i=0;i<NB;i++){
+        const v=(samples[k*NB+i]-mean[i])*mass[k];
+        for(let j=0;j<=i;j++)cov[i][j]+=v*(samples[k*NB+j]-mean[j]);
+      }
+    }
+    for(let i=0;i<NB;i++)for(let j=0;j<i;j++)cov[j][i]=cov[i][j];
+    return {mass,weights,mean,cov};
+  }
+  function initial(){
+    const sr=audioCtx?.sampleRate||48000,bands=trialBands();
+    if(bank?.sr!==sr||bank.bands!==bands)bank=buildBank(sr,bands);
+    return summarize(new Float64Array(N).fill(1/N),params.map(p=>p.prior));
+  }
+  // tau and tie priors are expressed in preference units. The conversion
+  // from broadband RMS dB is a heuristic, not a measured listener threshold.
+  const unit=.15;
+  function likelihood(delta,lapse,p){
+    return choiceLikelihoods(0,Math.max(0,-delta)/unit,Math.max(0,delta)/unit,lapse,p.tau,p.tie);
+  }
+  function contrast(a,b){
+    let count=0;
+    for(let i=0;i<NB;i++){
+      if(snap(a[i])!==a[i]||snap(b[i])!==b[i])throw Error('Off-grid joint profile');
+      if(a[i]!==b[i])count++;
+    }
+    if(count!==1)throw Error('Expected a single-band A/B contrast');
+    const da=bank.distances(a),db=bank.distances(b);
+    for(let k=0;k<N;k++)db[k]-=da[k];
+    return db;
   }
   function update(model,a,b,choice,strength,lapse){
-    const p=project(model,a,b);
-    const evidence=params.map(()=>0);
-    let mass=0,m1=0,m2=0;
-    for(const [z,w] of nodes){
-      const theta=p.mean+p.sd*z;
+    const diff=contrast(a,b),mass=new Float64Array(N),evidence=params.map(()=>0);
+    let sum=0;
+    for(let k=0;k<N;k++){
       let prob=0;
-      for(let i=0;i<params.length;i++){
-        const {tau,tie}=params[i];
-        const l=choiceLikelihoods(theta,p.a,p.b,lapse,tau,tie)[choice];
-        evidence[i]+=w*l;
-        prob+=model.weights[i]*l;
+      for(let j=0;j<params.length;j++){
+        const l=likelihood(diff[k],lapse,params[j])[choice];
+        evidence[j]+=model.mass[k]*l;
+        prob+=model.weights[j]*l;
       }
-      const v=w*prob**strength;
-      mass+=v;m1+=z*v;m2+=z*z*v;
+      mass[k]=model.mass[k]*prob**strength;
+      sum+=mass[k];
     }
-    const shift=m1/mass,variance=Math.max(.01,m2/mass-shift*shift);
-    // Gaussian conditional moments projected back onto all six coordinates.
-    const mean=model.mean.map((x,i)=>clamp(x+p.axis[i]*shift));
-    const cov=model.cov.map((row,i)=>row.map((x,j)=>x+(variance-1)*p.axis[i]*p.axis[j]));
+    if(!(sum>0&&Number.isFinite(sum)))throw Error('Invalid joint evidence');
+    for(let k=0;k<N;k++)mass[k]/=sum;
     const next=model.weights.map((v,i)=>v*Math.max(evidence[i],1e-12)**(.5*strength));
-    const sum=next.reduce((a,b)=>a+b,0);
-    const weights=next.map(x=>x/sum);
-    return {model:{mean,cov,weights},prediction:strength===1?mass:null};
+    const z=next.reduce((a,b)=>a+b,0);
+    return {model:summarize(mass,next.map(v=>v/z)),prediction:strength===1?sum:null};
   }
   function apply(model){
     state.joint=model;
@@ -69,58 +151,53 @@ const Joint6=(()=>{
       state.trialLog[j]={...o,prior,prediction};
     }
   }
-  // The likelihood only depends on the projected preference. Integrate over
-  // that 1D Gaussian, using posterior mean listener parameters for design.
-  function information(model,a,b,lapse,listener=estimate(model.weights)){
-    const p=project(model,a,b);
+  // Cache the three response probabilities and entropy by signed RMS
+  // difference (0.001 dB bins) for question design only. Updates are exact.
+  const designs=new WeakMap();
+  function design(model,lapse){
+    let d=designs.get(model);
+    if(d?.lapse===lapse)return d;
+    d={lapse,cache:new Map(),pairs:new Map()};
+    designs.set(model,d);
+    return d;
+  }
+  function information(model,a,b,lapse){
+    const diff=contrast(a,b),cache=design(model,lapse).cache;
     let A=0,B=0,T=0,conditional=0;
-    for(const [z,w] of nodes){
-      const l=choiceLikelihoods(p.mean+p.sd*z,p.a,p.b,lapse,listener.tau,listener.tie);
-      A+=w*l.A;B+=w*l.B;T+=w*l.TIE;
-      conditional+=w*h3(l.A,l.B,l.TIE);
+    for(let k=0;k<N;k++){
+      const bin=Math.round(Math.abs(diff[k])*1000);
+      let row=cache.get(bin);
+      if(!row){
+        let a=0,b=0,t=0;
+        for(let j=0;j<params.length;j++){
+          const l=likelihood(bin/1000,lapse,params[j]),w=model.weights[j];
+          a+=w*l.A;b+=w*l.B;t+=w*l.TIE;
+        }
+        row={a,b,t,h:h3(a,b,t)};cache.set(bin,row);
+      }
+      const w=model.mass[k];
+      A+=w*(diff[k]>=0?row.a:row.b);B+=w*(diff[k]>=0?row.b:row.a);
+      T+=w*row.t;conditional+=w*row.h;
     }
     return Math.max(0,h3(A,B,T)-conditional);
   }
-  // A second band must be audible on the primary excerpt. Never count it
-  // as an independent coverage trial or use it on a retry.
-  function audible(i,j){
-    if(state.source==='pink')return true;
-    if(state.source!=='file')return false;
-    const spec=state.autoClip?state.clipSpec?.band?.[i]:state.songSpecWeights;
-    if(!spec)return false;
-    const band=trialBands()[j];
-    let total=0,local=0;
-    spec.forEach((v,k)=>{
-      total+=v;
-      if(LOG_FREQS[k]>=band.fLo&&LOG_FREQS[k]<=band.fHi)local+=v;
-    });
-    return total>0&&local/total>.01;
-  }
   function propose(i,retry=null){
-    const model=state.joint,listener=estimate(model.weights);
-    const hard=weakBand(i)||difficultBand(i);
-    const min=Math.max(hard?2.5:0,retry?.minSpread||0);
+    const model=state.joint,lapse=lapseRate(),pairs=design(model,lapse).pairs;
+    const min=Math.max(weakBand(i)||difficultBand(i)?2.5:0,retry?.minSpread||0);
+    const key=i+'/'+min;
+    if(pairs.has(key))return pairs.get(key);
+    const base=model.mean.map(snap);
     let best;
-    function search(j,sign){
-      for(const spread of [1.25,2.5,3.5,4.5]){
-        if(spread<min)continue;
-        const offset=zeros();
-        offset[i]=spread;
-        if(j!==null)offset[j]=sign*.75*spread;
-        const [a,b]=clampProfilePair(model.mean,offset);
-        const bits=information(model,a,b,lapseRate(),listener);
-        const score=bits/(1+.025*Math.hypot(...offset))/(j===null?1:1.04);
-        if(!best||score>best.score)best={a,b,spread,score,secondary:j,bits};
-      }
+    for(const spread of [1.25,2.5,3.5,4.5]){
+      if(spread<min)continue;
+      const offset=zeros();offset[i]=spread;
+      const [a,b]=clampProfilePair(base,offset);
+      const bits=information(model,a,b,lapse);
+      if(!best||bits>best.bits)best={a,b,spread,bits,score:bits};
     }
-    search(null,0);
-    if(!hard&&!retry){
-      for(const j of [i-1,i+1]){
-        if(j<0||j>=NB||state.omitted8[j]>=2||weakBand(j)||difficultBand(j)||!audible(i,j))continue;
-        search(j,1);search(j,-1);
-      }
-    }
+    pairs.set(key,best);
     return best;
   }
-  return {information,propose,estimate,initial,apply,observe,replay,update};
+  return {information,propose,estimate,initial,apply,observe,replay,update,contrast,
+    sample:k=>Array.from(bank.samples.subarray(k*NB,(k+1)*NB))};
 })();

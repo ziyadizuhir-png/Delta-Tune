@@ -1021,18 +1021,25 @@ meter.after(meterWrap);meterWrap.append(meter,uiElement('span','','Meter audio')
 const mixMode=uiElement('label','mixMode');
 mixMode.innerHTML='<input id="manualMix" type="checkbox"><span>Slider A/B<small>Laras sendiri tilt, bass dan sub-bass selepas ujian empat jalur.</small></span>';
 src.after(mixMode);
-$('manualMix').onchange=()=>{hero.querySelector('p').textContent=$('manualMix').checked?'4 jalur automatik · 3 slider · Sehingga 22 pusingan':'4–5 min · Sehingga 28 pusingan'};
+function updateModeHint(){
+ hero.querySelector('p').textContent=$('learnMode').checked?'5 slider · 6 jalur · Sehingga 26 pusingan':
+   $('manualMix').checked?'4 jalur automatik · 3 slider · Sehingga 22 pusingan':
+   location.hash==='#joint6'?'Eksperimen 6D · Satu jalur setiap pilihan · Sehingga 25 pusingan':'4–5 min · Sehingga 28 pusingan';
+}
+$('manualMix').onchange=updateModeHint;
 const learnModeBox=uiElement('label','mixMode');
 learnModeBox.innerHTML='<input id="learnMode" type="checkbox"><span>Test & Learn<small>5 slider dahulu, kemudian ujian buta. Import FR untuk belajar merentas IEM.</small></span>';
 const learnTools=uiElement('div','learnTools');
 learnTools.hidden=true;
 learnTools.innerHTML='<label><input type="checkbox" id="useHistory" checked> Guna sejarah sesi yang layak</label><small>FR 711 dan 5128 diasingkan. Matikan untuk sesi bebas.</small><div id="extraBox"><label>Lagu tambahan · pilihan<input type="file" accept="audio/*,.flac" multiple id="extraFiles"></label><small id="extraNote">Pilih sehingga 3 fail. Lagu terakhir dikhaskan untuk semakan akhir.</small><button id="clearTracks" hidden>Buang lagu tambahan</button></div>';
 mixMode.before(learnModeBox,learnTools);
+updateModeHint();
+window.addEventListener('hashchange',updateModeHint);
 $('learnMode').onchange=()=>{
  const enabled=$('learnMode').checked;
  learnTools.hidden=!enabled;mixMode.hidden=enabled;
  if(enabled)$('manualMix').checked=false;
- hero.querySelector('p').textContent=enabled?'5 slider · 6 jalur · Sehingga 26 pusingan':'4–5 min · Sehingga 28 pusingan';
+ updateModeHint();
  refreshSetup();
 };
 const mixPanel=uiElement('section','');

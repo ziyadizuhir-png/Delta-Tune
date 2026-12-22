@@ -34,7 +34,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     const obs=state.trialLog.find(v=>v.id===o.id);
     return {phase:o.phase,reason:o.reason||o.phase,answer:snap.answer,
       heardMs:[snap.heardMsA,snap.heardMsB,snap.heardMsC],
-    ...(o.secondary!=null?{secondary:o.secondary,profileA:snap.profileA,profileB:snap.profileB}:{}),
+    ...(state.joint&&o.phase==='band'?{informationBits:o.bits}:{}),
     band:o.bandIdx,gA:o.gA,gB:o.gB,weight:obs?.strength,trimDb:o.trimDb,
     contrastDb:o.window7?.contrastDb,clipQuality:o.clip9?.quality,offset:o.clip9?.start,cancelled:obs?.cancelled};
   }):[];
@@ -89,7 +89,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
     if(recovered)existing.draft=false;
     existing.subHz=subHz;existing.diagnostics=diagnostics;
-    delete existing.listener6;
+    delete existing.listener6;delete existing.model6;
     existing.learning=null;existing.mix=null;existing.mode='Diperhalusi';
     existing.testEngine = 'guided-6b1'; existing.apreVersion = 1;
     selectSaved(existing);
@@ -116,7 +116,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
-    ...(fromTestRun&&state.joint?{listener6:Joint6.estimate(state.joint.weights)}:{}),
+    ...(fromTestRun&&state.joint?{model6:"particles-6000",listener6:Joint6.estimate(state.joint.weights)}:{}),
     subHz,diagnostics,fitNote:fromTestRun?state.fitNote:'',
     testEngine: fromTestRun ? (state.joint?'joint6':state.learning?'learn-1':state.hybrid?'slider-1':'guided-6b1') : 'manual-profile',
     apreVersion: 1,

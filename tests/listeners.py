@@ -51,7 +51,11 @@ with sync_playwright() as w:
                   const lapse=noise(),randomVote=noise();
                   const vote=lapse<.015+.18*fatigue?(randomVote<.5?'A':'B'):
                     Math.abs(diff)<.55+.45*fatigue?'TIE':diff>0?'A':'B';
-                  if(state.phase==='band'&&state.profileA.filter((v,i)=>v!==state.profileB[i]).length===2)dual++;
+                  if(engine==='joint6'&&state.phase!=='validate'){
+                    const changed=state.profileA.filter((v,i)=>v!==state.profileB[i]).length;
+                    if(changed>1)dual++;
+                    if(changed!==(state.phase==='control'?0:1)||state.phase==='macro')throw Error('contrast');
+                  }
                   state.isPlaying=true;state.passOrder=[];
                   state.heardMsA=state.heardMsB=state.heardMsC=9000;submitChoice(vote);
                 }
