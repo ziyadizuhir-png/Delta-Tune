@@ -20,6 +20,16 @@ with sync_playwright() as w:
                     throw Error('reference outside sweep');
             }
         }
+        const up={rate:Math.log2(12)/20,elapsed:1},down={rate:Math.log2(.91/1.09)/3,elapsed:1};
+        for(const t of [0,.16,.3,.5]){
+          const a=6000*2**(t*up.rate),b=6000*2**(t*down.rate);
+          const m=compareSweepMarks(a,b,up,down);
+          if(!m.close||m.frequency!==6000||Math.abs(m.delay-t)>1e-6)throw Error('reaction fit');
+          if(compareSweepMarks(6000,b,null,down).frequency!==6000)throw Error('manual anchor');
+        }
+        if(compareSweepMarks(6000,6500,up,down).close||compareSweepMarks(7000,6000,up,down).close||
+           compareSweepMarks(6400,6000,null,null).close||compareSweepMarks(6400,6000,{...up,elapsed:.02},down).close)
+          throw Error('false match');
         const cuts=[999,1000,12000,12001].map(freq=>sessionCuts([{freq,gain:-2,q:5}]).length);
         if(cuts.join()!=='0,1,1,0')throw Error('session boundaries');
     }""")
