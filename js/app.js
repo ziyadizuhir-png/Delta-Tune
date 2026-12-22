@@ -103,5 +103,5 @@ goToStep(1);
 const talaLink = document.createElement('a');
 talaLink.href = 'tala.html';
 talaLink.className = 'talaLink';
-talaLink.textContent = 'Cuba Tala Target · Kuiz 10 pilihan →';
+talaLink.textContent = 'Buka Tala Target 3.1 · Uji IEM →';
 uiHome.append(talaLink);

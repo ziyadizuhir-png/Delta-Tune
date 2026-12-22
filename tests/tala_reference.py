@@ -1,4 +1,5 @@
 """Verify Listener defaults, additive controls, old drafts and offline rig selection."""
+from support.blind31 import fixed_pairs, validate
 import os
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
@@ -15,6 +16,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     p.on('pageerror',lambda e:errors.append(e.stack))
     p.on('dialog',lambda d:d.accept())
     p.set_default_timeout(6000)
+    fixed_pairs(p)
     p.goto(f'http://127.0.0.1:{server.server_port}/tala.html')
     p.wait_for_selector('#list button')
     assert 'Headphones.com IEM DF' in p.inner_text('#base') and p.is_enabled('#rig')
@@ -109,14 +111,21 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     p.click('#zeroTone')
     assert p.eval_on_selector_all('#sliders input','els=>els.every(el=>+el.value===0)')
     # Offline, start with no file uploads for any of the three measurements.
-    p.click('#save');p.wait_for_selector('#gear')
+    validate(p);p.wait_for_selector('#gear')
     p.locator('#list button').filter(has_text='Moondrop Pudding').click()
-    p.click('#save');p.click('#mergeTake');p.wait_for_selector('#gear')
+    validate(p);p.click('#mergeTake');p.wait_for_selector('#gear')
     p.click('#targetTab')
     assert 'v1.0' in p.inner_text('#targetStatus') and '2 IEM' in p.inner_text('#targetStatus')
     p.select_option('#destination',label='7Hz Zero 2')
     p.click('#fit');p.wait_for_selector('#fitted')
     assert 'Filter 1: ON' in p.inner_text('#preview')
+    p.click('#transfer summary');p.click('#tryTransfer')
+    for j in range(3):
+        p.locator('#audition button').nth(j).click()
+        p.wait_for_function("j=>document.querySelectorAll('#audition button')[j].textContent.startsWith('✓')",arg=j)
+    p.click('#vote button:first-child')
+    p.wait_for_function("document.querySelector('#transferResult').textContent.includes('Truthear PURE')")
+    assert 'Moondrop Pudding' in p.inner_text('#transferResult') and '7Hz Zero 2' not in p.inner_text('#transferResult')
     p.click('#home');p.select_option('#rig','iec_711_clone')
     assert 'Moondrop Pudding' not in p.inner_text('#list')
     p.reload();p.wait_for_selector('#list button')

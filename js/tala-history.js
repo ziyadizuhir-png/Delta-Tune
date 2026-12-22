@@ -1,3 +1,4 @@
+import {verified} from './tala-validation.js'
 import * as audio from './tala-audio.js'
 import {grid,at,macros} from './tala-core.js'
 import {cuts,classify} from './tala-sweep.js'
@@ -14,7 +15,7 @@ export function chance(n,k){
 }
 export function fork(t,name){
  const {sliders,local_offsets,manual,quiz_matches,bradley_terry_scores,context,completed}=t
- return structuredClone({sliders,local_offsets,manual,quiz_matches,bradley_terry_scores,context,completed,
+ return structuredClone({clip:t.clip,extra:t.extra,start:t.start,sliders,local_offsets,manual,quiz_matches,bradley_terry_scores,context,completed,
   branch_name:name,parent_session_id:t.session_id,sweep_peaks:[],checked:[],inherited:cuts(t).length>0})
 }
 const bank=t=>[...t.alignment,...macros(t.sliders,t.local_offsets),...(t.manual?[t.manual]:[]),...cuts(t)]
@@ -120,7 +121,7 @@ export function historyPanel(get,save,begin,error){
   if(!takes.length)$('timeline').textContent='Simpan ujian pertama di tab Ujian.'
   const ids=new Map()
   takes.forEach((t,i)=>{
-   const title='#'+(i+1)+' · '+t.branch_name
+   const title='#'+(i+1)+' · '+t.branch_name+(verified(t)?' · disahkan':' · draf')
    ids.set(t.session_id,i+1)
    for(const id of ['takeA','takeB'])$(id).add(new Option(title,i))
    const el=document.createElement('article')

@@ -85,9 +85,10 @@ function validQuiz(d){
   const axis=axes.find(([key])=>key===m?.axis)
   return axis&&['a','b'].every(k=>Number.isFinite(m[k])&&m[k]>=axis[2]&&m[k]<=axis[3]&&m[k+'_id']===m.axis+':'+m[k])
  }
- return Array.isArray(d?.quiz_matches)&&d.quiz_matches.length<=10&&profile(d.sliders)
+ return Array.isArray(d?.quiz_matches)&&d.quiz_matches.length<=14&&profile(d.sliders)
   &&d.quiz_matches.every(m=>question(m)&&['a','b','same'].includes(m.winner))
-  &&(!d.question||(question(d.question)&&profile(d.start)&&d.quiz_matches.length<10))
+  &&(d.extra==null||Array.isArray(d.extra)&&d.extra.length<=4&&d.extra.every(k=>axes.some(a=>a[0]===k)))
+  &&(!d.question||(question(d.question)&&profile(d.start)&&d.quiz_matches.length<10+(d.extra?.length||0)))
 }
 function safeTake(t){
  const filter=f=>['lowshelf','highshelf','peaking'].includes(f?.type)&&Number.isFinite(f.freq)&&f.freq>=10&&f.freq<=20000

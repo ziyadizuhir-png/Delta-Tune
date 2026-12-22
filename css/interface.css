@@ -472,3 +472,8 @@ body>header,.response{background:#0c1011f7;border-color:var(--edge)}
 .tala #spread{white-space:pre-line}
 .tala #target .card.big{position:fixed;inset:0;margin:0;z-index:4;border-radius:0;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
 .tala #target .big #targetChart{height:65dvh}
+.tala #blindSheet{max-height:92dvh;overflow:auto}
+.tala #restart{width:44px;vertical-align:middle}
+.tala #vote button:enabled{border-color:#83edd0}
+.tala #clipTools input[type=number]{font-size:16px}
+.tala #transferResult{display:block}

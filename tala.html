@@ -3,21 +3,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1419">
-<title>Tala Target · DeltaTune</title>
+<title>Tala Target 3.1 · DeltaTune</title>
 <link rel="manifest" href="tala.webmanifest">
 <link rel="stylesheet" href="css/interface.css">
 <body class="tala">
 <main>
-<header><b>Tala Target</b><a href="index.html">DeltaTune ↗</a></header>
+<header><b>Tala Target 3.1</b><a href="index.html">DeltaTune ↗</a></header>
 <p id="notice" role="status">Membuka ruang kerja…</p>
 <button hidden id="ios">Bunyi dah aktif. Kalau senyap, semak suis silent/bisu di tepi telefon. ×</button>
 <div id="work" hidden>
+<dialog id="blindSheet">
+<small>UJIAN BUTA</small><h2 id="blindHeading"></h2><p id="blindNote"></p>
+<div class="row" id="audition"></div>
+<div class="row"><button id="again">Ulang dari mula</button><button id="pauseBlind">Jeda</button></div>
+<p>Pilihan saya</p><div class="row" id="vote"></div>
+<button id="exitBlind">Batal</button></dialog>
 <section hidden id="target">
 <small id="targetStatus"></small>
 <h1>Sasaran peribadi</h1>
 <p id="targetNote"></p>
 <details class="card" id="sources"><summary>Pilih IEM dan ujian</summary>
-<p>Pilih sekurang-kurangnya dua IEM sebenar. Setiap IEM mempunyai berat sama. Contoh DEMO tidak dikira. Perubahan pilihan hanya mengubah sasaran selepas versi baharu disimpan.</p>
+<p>Pilih sekurang-kurangnya dua IEM sebenar. Setiap IEM mempunyai berat sama. Draf dan contoh DEMO tidak dikira. Perubahan pilihan hanya mengubah sasaran selepas versi baharu disimpan.</p>
 <div id="members"></div>
 <p id="pending"></p>
 <button id="mergeTarget" class="go">Simpan versi</button></details>
@@ -47,6 +53,9 @@
 <label>Kadar sampel eksport<select id="sample"><option>48000</option><option>44100</option><option>96000</option></select></label>
 <a href="https://github.com/jaakkopasanen/AutoEq" target="_blank" rel="noopener">AutoEq untuk komputer ↗</a>
 </details>
+<details id="transfer"><summary>Uji sasaran pada IEM ini</summary>
+<p>Bandingkan tiga bunyi tanpa label. Sasaran ujian dikira semula daripada pilihan semasa, tanpa IEM ini. Gunakan dua IEM lain yang disahkan.</p>
+<button id="tryTransfer">Bandingkan tiga bunyi</button><output id="transferResult"></output></details>
 <button id="fit" class="go">Kira AutoEQ</button>
 <p id="fitStatus"></p>
 <div id="fitted" hidden>
@@ -133,7 +142,7 @@
 <section id="gear">
 <small>01　/　PERMULAAN</small>
 <h1>Kenali bunyi pilihan kamu.</h1>
-<p>Uji satu IEM sehari. Ketik nama IEM untuk mula. Kekalkan aras bunyi dan guna 2–3 lagu yang sama.</p>
+<p>Uji satu IEM sehari. Pilih IEM, dengar dan sahkan pilihan. Dua IEM yang disahkan membuka sasaran peribadi. Kekalkan aras bunyi dan guna 2–3 lagu yang sama.</p>
 <h2>Pilih IEM</h2>
 <div id="list"></div>
 <details class="card" id="add"><summary>＋ Tambah ukuran IEM</summary>
@@ -168,14 +177,20 @@
 <div class="card">
 <details id="sounds" open><summary id="soundTitle">Sumber bunyi</summary>
 <select aria-label="Bunyi" id="kind"><option value="prog">Bunyi seperti muzik</option><option value="pink">Hingar merah jambu</option><option value="soft">Denyut lembut</option><option value="song">Lagu sendiri</option></select>
-<label class="file">Pilih lagu<input type="file" accept="audio/*" id="song"></label></details>
+<label class="file">Pilih lagu<input type="file" accept="audio/*" id="song"></label>
+<div id="clipTools" hidden>
+<button id="autoExcerpt">Cari petikan seimbang · 15 saat</button>
+<div class="row"><label>Mula (s)<input id="from" type="number" min="0" step="any"></label><label>Tamat (s)<input id="to" type="number" min="0" step="any"></label></div>
+<div class="row"><button id="useClip">Ulang petikan</button><button id="fullSong">Lagu penuh</button></div>
+<label><input type="checkbox" id="restart"> Ulang dari mula apabila bertukar A/B</label>
+<p id="clipState"></p></div></details>
 <button id="play" class="go">Main</button>
 </div>
 <div class="card">
 <h2 id="progress">Kuiz A/B mula pantas</h2>
-<button id="begin">Mulakan 10 pilihan</button>
+<button hidden id="refine">Perhalus pilihan</button><button id="begin">Mulakan 10 pilihan</button>
 <div hidden id="quiz">
-<p>Dengar kedua-duanya. Pilih yang lebih selesa.</p>
+<p>Dengar A dan B hingga bertanda ✓. Pilih Sama jika tiada beza.</p>
 <div class="row"><button id="a">Dengar A</button><button id="b">Dengar B</button></div>
 <div class="row"><button id="winA">Pilih A</button><button id="tie">Sama</button><button id="winB">Pilih B</button></div>
 <button id="cancel">Kembali ke pelaras</button>
@@ -204,9 +219,12 @@
 <button hidden id="clear">Dengar semua</button>
 <button hidden id="manual">Aktifkan penapis manual</button><div id="region"></div>
 </div></div>
-<div id="saveBox" hidden><button id="save" class="go">Simpan ujian ini</button>
+<div id="saveBox" hidden>
+<button id="confirmSound" class="go">Sahkan pilihan · 6 perbandingan</button>
+<p id="evidence">Hanya ujian yang disahkan menyumbang kepada sasaran. Draf boleh disambung melalui Sejarah.</p>
+<button id="save">Simpan draf sahaja</button>
 <details><summary>Mod lanjutan</summary><p id="level"></p>
-<p>Anggaran K-weighted + IEC 60268-1. Nilai di luar 125–8000 Hz dikekalkan pada nilai tepi. Lagu sendiri menggunakan sampel spektrum lagu. Padanan awal menggunakan enam jalur luas, bukan ukuran telinga.</p></details></div>
+<p>Anggaran K-weighted + IEC 60268-1. Nilai di luar 125–8000 Hz dikekalkan pada nilai tepi. Lagu sendiri menggunakan sampel spektrum petikan yang dipilih. Padanan awal menggunakan 6 hingga 10 jalur. Semakan akhir membandingkan pelarasan dengan bunyi asal dan rujukan. Potongan sweep tidak dimasukkan.</p></details></div>
 </div>
 </main>
 <nav><button id="home">IEM</button><button id="start">Ujian</button><button id="sweepTab">Sweep</button><button id="historyTab">Sejarah</button><button id="targetTab">Target</button></nav>

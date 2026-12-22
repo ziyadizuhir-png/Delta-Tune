@@ -1,3 +1,4 @@
+import {verified} from './tala-validation.js'
 import {grid,at,normalize,macros} from './tala-core.js'
 
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length
@@ -10,7 +11,7 @@ export const pinned=(i,t)=>i.selection?.[t.session_id]?.pin??t.pinned
 export const active=w=>w.target_versions.find(t=>t.version===w.active_target_version)
 export function selected(i){
  if(i.is_demo||i.role==='apply')return []
- const all=i.sessions.filter(t=>t.branch_name===i.active_branch&&included(i,t))
+ const all=i.sessions.filter(t=>verified(t)&&t.branch_name===i.active_branch&&included(i,t))
  if(i.aggregation_mode==='latest')return all.slice(-1)
  if(i.aggregation_mode==='pinned')return all.filter(t=>pinned(i,t)).slice(-1)
  return all
@@ -39,7 +40,7 @@ export function aggregate(w){
  const bound=fn=>n<2?null:grid.map((_,j)=>rows.reduce((v,r)=>fn(v,r[j]),rows[0][j]))
  const base=normalize(w.base,s)
  const distances=rows.map(r=>Math.sqrt(mean(r.map((x,j)=>(x-target[j])**2))))
- return {iem_count:n,status:n===1?'draft':'stable',source_session_ids:ids,freqs:grid,target_db:target,
+ return {iem_count:n,validation_version:'3.1',status:n===1?'draft':'verified',source_session_ids:ids,freqs:grid,target_db:target,
   bounds_low_db:bound(Math.min),bounds_high_db:bound(Math.max),offset_db:target.map((x,j)=>x-base[j]),
   settings:{...s},names,distances,repeat,base_target_id:w.base_target_id}
 }

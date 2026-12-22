@@ -1,4 +1,5 @@
 """Target math, worker and mobile flows. No external audio/player dependency."""
+from support.blind31 import fixed_pairs, validate
 import os, json
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
@@ -15,6 +16,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     errors=[]
     p.on('pageerror',lambda e:errors.append(e.stack))
     p.on('console',lambda e:print(e.text) if e.type=='error' else None)
+    fixed_pairs(p)
     p.goto(f'http://127.0.0.1:{server.server_port}/tala.html')
     p.wait_for_selector('#list button')
     click=lambda id:p.click('#'+id)
@@ -26,11 +28,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
       const {grid,pair,initial}=await import('./js/tala-core.js')
       const {aggregate,selected}=await import('./js/tala-model.js')
       const ex=await import('./js/tala-export.js')
+      const {plan}=await import('./js/tala-validation.js')
+      const validation={version:'3.1',rows:plan(false).map(r=>({...r,seconds:[1,1],answer:r.label==='control'?2:r.order.indexOf(0)}))}
       const w=fresh()
       const check=(x,msg)=>{if(!x)throw Error(msg)}
       function create(n,y){
         const i=device(n,pair(grid.map(f=>f<100?y:0)),w.rig_type)
-        i.sessions.push({session_id:n,include_in_target:true,branch_name:'utama',alignment:[],sliders:{...initial,tilt:0},local_offsets:{}})
+        i.sessions.push({validation,session_id:n,include_in_target:true,branch_name:'utama',alignment:[],sliders:{...initial,tilt:0},local_offsets:{}})
         w.iems.push(i)
         return i
       }
@@ -79,13 +83,14 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
         p.set_input_files('#left',dict(name=name+'.txt',mimeType='text/plain',buffer=text.encode()))
         click('import')
         p.wait_for_function("name=>document.querySelector('#list').innerText.includes(name)",arg=name)
-    add('Real A',5,'learn');click('start');click('save');p.wait_for_selector('#gear')
+    add('Real A',5,'learn');click('start');validate(p);p.wait_for_selector('#gear')
     click('targetTab')
     assert 'v0.1' in p.inner_text('#targetStatus') and p.is_hidden('#usable')
-    click('home');add('Real B',1,'learn');click('start');click('save')
+    click('home');add('Real B',1,'learn');click('start');validate(p)
+    p.wait_for_selector("#diffSheet[open]")
     assert '2 IEM' in p.inner_text('#diffSummary')
     click('mergeTake');p.wait_for_selector('#gear')
-    click('start');click('sliders button:nth-of-type(2)');click('save')
+    click('start');click('sliders button:nth-of-type(2)');validate(p)
     click('diffSheet button[value=only]');p.wait_for_selector('#gear')
     click('targetTab')
     assert 'v1.0' in p.inner_text('#targetStatus')
@@ -108,7 +113,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     assert p.inner_text('#preview')==csv
     click('home')
     p.locator('#list button').filter(has_text='Real A').click()
-    click('sliders button:nth-of-type(2)');click('save');click('mergeTake')
+    click('sliders button:nth-of-type(2)');validate(p);click('mergeTake')
     p.wait_for_selector('#gear')
     click('targetTab')
     assert 'v1.1' in p.inner_text('#targetStatus') and p.inner_text('#preview')!=csv

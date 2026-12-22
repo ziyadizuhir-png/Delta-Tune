@@ -80,10 +80,45 @@ export function macros(v,local={}){
   ['peaking',2900,1,g('vocal')],['highshelf',8000,.7,g('treble')]]
   .map(([type,freq,q,gain])=>({type,freq,q,gain}))
 }
+const aligned=new WeakMap()
 export function align(iem,base,s,sr){
+ const key=[sr,s.normalization_mode,s.normalization_center_hz].join('/')
+ const cached=aligned.get(iem)
+ if(cached?.key===key&&cached.base===base&&cached.fr===iem.fr_curve.raw_db)return cached.filters
  const y=normalize(iem.fr_curve.raw_db,s),z=normalize(base,s)
- return PEQEngine.fitNonLinearPEQ(f=>at(z,f)-at(y,f),{sr,mode:'fixed6'}).filters
+ const filters=PEQEngine.fitNonLinearPEQ(f=>at(z,f)-at(y,f),{sr,mode:'fixed6'}).filters
   .map(f=>({...f,gain:clamp(f.gain,-6,6)}))
+ // Keep the six-band starting fit. Admit up to four residual corrections only
+ // when the normalized 20–4000 Hz fit improves and 4–10 kHz does not regress.
+ let residual=normalize(grid.map((f,j)=>z[j]-y[j]-PEQEngine.evalFiltersDb(f,filters,sr)),s)
+ const score=r=>{
+  let low=0,high=0
+  for(let j=0;j<grid.length;j++){
+   if(grid[j]<=4000)low+=r[j]**2
+   else if(grid[j]<=10000)high+=r[j]**2
+  }
+  return {low,high}
+ }
+ const initial=score(residual)
+ while(filters.length<10){
+  let best=null,cost=score(residual).low
+  const peaks=grid.map((_,i)=>i).filter(j=>grid[j]<=4000&&
+   Math.abs(residual[j])>=Math.abs(residual[j-1]??0)&&Math.abs(residual[j])>=Math.abs(residual[j+1]??0))
+  for(const j of peaks)for(const q of [.7,1,2,3.5])for(const part of [.5,1]){
+   const gain=Math.round(clamp(residual[j]*part,-3,3)*10)/10
+   if(!gain)continue
+   const candidate={type:'peaking',freq:Math.round(grid[j]),gain,q}
+   const r=normalize(grid.map((f,k)=>residual[k]-PEQEngine.biquadMagDb(f,candidate,sr)),s)
+   const metric=score(r)
+   if(metric.low<cost&&metric.high<=initial.high){
+    cost=metric.low;best={candidate,r}
+   }
+  }
+  if(!best)break
+  filters.push(best.candidate);residual=best.r
+ }
+ aligned.set(iem,{base,key,fr:iem.fr_curve.raw_db,filters})
+ return filters
 }
 export function programme(f){
  const db=[-5.7,-5.2,-5.1,-5.3,-6.2,-8.8,-14.1]

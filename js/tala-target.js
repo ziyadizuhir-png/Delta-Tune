@@ -1,3 +1,4 @@
+import {verified,blind,plan} from './tala-validation.js'
 import {grid,normalize,parse,at} from './tala-core.js'
 import {active,aggregate,commitTarget,nextVersion,difference,included,pinned} from './tala-model.js'
 import {cuts} from './tala-sweep.js'
@@ -6,8 +7,8 @@ import * as out from './tala-export.js'
 
 const $=id=>document.getElementById(id)
 export async function previewTake(w,i,t){
- if(i.is_demo||i.role==='apply')return 'only'
- if(!i.sessions.length&&!active(w))return 'merge'
+ if(!verified(t)||i.is_demo||i.role==='apply')return 'only'
+ if(!i.sessions.some(verified)&&!active(w))return 'merge'
  const proposed={...i,active_branch:t.branch_name,sessions:[...i.sessions,{...t,include_in_target:true}]}
  // Preview exactly the rule that will be saved, including a newly pinned take.
  if(i.aggregation_mode==='pinned')proposed.sessions.at(-1).pinned=true
@@ -74,6 +75,7 @@ export function targetPanel(get,save,error){
   $('format').value='csv';paint();preview()
  }
  function destination(){
+  $('transferResult').textContent=''
   $('extras').replaceChildren(new Option('Tanpa potongan',''))
   for(const [j,t] of (dest()?.sessions||[]).entries()){
    if(cuts(t).length)$('extras').add(new Option('#'+(j+1)+' · '+t.branch_name+' · '+(t.context.eartip||'Tanpa label'),j))
@@ -111,6 +113,10 @@ export function targetPanel(get,save,error){
    i.sessions.forEach((t,j)=>{
     if(t.branch_name!==i.active_branch)return
     const row=document.createElement('div');row.className='row'
+    if(!verified(t)){
+     row.textContent='#'+(j+1)+' · Draf. Sahkan semula melalui Sejarah.'
+     box.append(row);return
+    }
     for(const [key,label,read] of [['include','#'+(j+1)+' Guna',included],['pin','Semat',pinned]]){
      const b=document.createElement('button')
      b.textContent=label;b.setAttribute('aria-pressed',!!read(i,t))
@@ -137,6 +143,7 @@ export function targetPanel(get,save,error){
   $('targetStatus').textContent=version?version.version+' · '+version.iem_count+' IEM':'Mula dengan dua IEM'
   $('targetNote').textContent=!version?'Pilih ujian untuk membina sasaran.':(version.iem_count===1?'Draf awal. Tambah satu lagi IEM untuk AutoEQ.':'Setiap IEM mempunyai berat sama.')+(version.base_target_id==='DEMO'?' Rujukan DEMO digunakan.':'')
   if(!version)return
+  if(!version.validation_version)$('targetNote').textContent='Versi lama tanpa semakan 3.1. Kekal untuk rujukan. Uji semula sebelum menggabungkan.'
   $('version').replaceChildren(...w.target_versions.map(v=>new Option(v.version+' · '+v.iem_count+' IEM',v.version)))
   $('version').value=version.version
   $('usable').hidden=version.iem_count<2
@@ -203,6 +210,45 @@ export function targetPanel(get,save,error){
   for(const key of ['dry','wet'])$(key).setAttribute('aria-pressed',false)
  }
  $('halt').onclick=halt
+ // Recompute from other devices, ignoring the displayed version and all takes
+ // of the destination. Fit reference and personal curves with the same solver.
+ $('tryTransfer').onclick=async()=>{
+  const {w}=get(),i=dest()
+  const other=aggregate({...w,iems:w.iems.filter(x=>x.id!==i.id)})
+  if(!other||other.iem_count<2)return error(Error('Perlu dua IEM lain dengan ujian disahkan.'))
+  halt()
+  const sheet=$('blindSheet')
+  const local=new Worker('./js/tala-fit.js')
+  const owner=version
+  $('tryTransfer').disabled=true
+  $('transferResult').textContent='Mengira dua padanan…'
+  try{
+   await audio.unlock()
+   const raw=normalize(i.fr_curve.raw_db,w.settings)
+   const fitOne=target=>new Promise((resolve,reject)=>{
+    local.onerror=()=>reject(Error('Gagal mengira padanan.'))
+    local.onmessage=e=>resolve(e.data.filters)
+    local.postMessage({sr:audio.rate(),error:target.map((x,j)=>x-raw[j]),mode:w.settings.smoothing_mode,
+     count:w.settings.band_count||10,cap:w.settings.max_gain_db,delta:w.settings.huber_delta_db,shelves:w.settings.shelves!=='no'})
+   })
+   const banks=[[],await fitOne(normalize(w.base,w.settings)),await fitOne(other.target_db)]
+   if(owner!==version||dest()!==i||sheet.open)return
+   const order=[0,1,2]
+   for(let j=2;j>0;j--){
+    const k=Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*(j+1))
+    ;[order[k],order[j]]=[order[j],order[k]]
+   }
+   const rows=await blind(banks,[{order}],'Uji '+i.name,$('kind').value,w.settings.restartAB)
+   if(!rows){$('transferResult').textContent='Dibatalkan.';return}
+   const labels=['asal','rujukan','sasaran peribadi'],choice=order[rows[0].answer]
+   $('transferResult').textContent=(choice==null?'Sama':('Pilihan kamu · '+labels[choice]))+' — '+
+    order.map((k,j)=>'ABC'[j]+' = '+labels[k]).join(' · ')+'. Dibina daripada '+other.names.join(', ')+'.'
+   w.transferChecks??=[]
+   w.transferChecks.push({date:new Date().toISOString(),iem:i.id,sources:other.source_session_ids,choice:choice??'same',rows})
+   save()
+  }catch(e){$('transferResult').textContent=e.message}
+  finally{local.terminate();$('tryTransfer').disabled=false}
+ }
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&!$('target').hidden)halt()})
  function upload(id,callback){
   $(id).onchange=async()=>{
@@ -219,7 +265,7 @@ export function targetPanel(get,save,error){
  $('clearBand').onclick=()=>{custom=null;paint();$('chartText').textContent='Ketik graf untuk lihat nilai.'}
  function mappings(){
   const {w}=get()
-  $('waveInfo').textContent=w.waveGrid?'127 titik daripada contoh pengguna.':'Eksport Wavelet memerlukan contoh.'
+  $('waveInfo').textContent=out.matchesGraphicEQ(w.waveGrid)?'Semua 127 frekuensi sepadan dengan AutoEq.':'Eksport Wavelet memerlukan contoh.'
   $('codes').hidden=!w.powerCodes
   if(w.powerCodes)for(const k of ['PK','LSC','HSC','channels']){
    const vals=k==='channels'?w.powerCodes.channels:w.powerCodes.types
@@ -239,7 +285,7 @@ export function targetPanel(get,save,error){
   const {w}=get()
   if(!version)return
   const format=$('format').value
-  const disabled={csv:version.iem_count<2,apo:!fit,wave:!fit||!w.waveGrid||out.stereo(fit.bank),power:!fit||!w.powerCodes||out.stereo(fit.bank)}
+  const disabled={csv:version.iem_count<2,apo:!fit,wave:!fit||!out.matchesGraphicEQ(w.waveGrid)||out.stereo(fit.bank),power:!fit||!w.powerCodes||out.stereo(fit.bank)}
   for(const option of $('format').options)option.disabled=disabled[option.value]
   download=null
   try{
@@ -280,7 +326,7 @@ export async function targetChecks(){
   const base=grid.map(()=>0)
   const example=(n,db)=>({name:String(n),active_branch:'utama',fr_curve:{raw_db:grid.map(f=>f<100?db:0)},
    sessions:Array.from({length:n},(_,j)=>({session_id:n+'-'+j,branch_name:'utama',include_in_target:true,
-    alignment:[],sliders:{tilt:0,bass:0,warmth:0,vocal:0,treble:0}}))})
+    validation:{version:'3.1',rows:plan(false).map(r=>({...r,seconds:[1,1],answer:r.label==='control'?2:r.order.indexOf(0)}))},alignment:[],sliders:{tilt:0,bass:0,warmth:0,vocal:0,treble:0}}))})
   const t=aggregate({settings,base,iems:[example(4,8),example(1,0)]})
   const bank=[{freq:1000,gain:3,type:'peaking',q:1}]
   const tests=[widths.every((x,j)=>Math.abs(x-[1/48,1/6,1/3][j])<1e-10),

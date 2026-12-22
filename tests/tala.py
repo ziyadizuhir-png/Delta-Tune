@@ -51,6 +51,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
         p.click('#a')
         p.wait_for_function("document.querySelector('#play').textContent==='Jeda'")
         assert p.is_disabled('#tie')
+        p.wait_for_function("document.querySelector('#a').textContent.includes('✓')")
         p.click('#b')
         p.click('#tie' if i%2 else '#winA')
         p.wait_for_function("document.querySelector('#notice').textContent==='Pilihan disimpan.'")

@@ -1,4 +1,5 @@
 """Tala sweep, stereo graph routing, non-destructive fork, ABX, restore."""
+from support.blind31 import fixed_pairs, validate
 import os,json
 from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
 from threading import Thread
@@ -21,6 +22,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
         const n=orig.apply(this,args);arr.push(n);return n
        }
       }""")
+    fixed_pairs(p)
     p.goto(f'http://127.0.0.1:{server.server_port}/tala.html')
     p.wait_for_selector('#list button')
     click=lambda id:p.click('#'+id)
@@ -53,7 +55,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     click('musicCheck');click('play')
     p.wait_for_function("document.querySelector('#play').textContent==='Jeda'")
     click('polish');click('polish')
-    click('save')
+    validate(p)
     def export():
         p.wait_for_selector('#gear')
         p.locator('#backup').evaluate("e=>e.parentElement.open=true")
@@ -64,7 +66,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as server,sync_playwright() as p
     assert root['sweep_peaks'][0]['channel']=='L' and root['sweep_peaks'][0]['gain_db']==-3
     click('historyTab');click('timeline button')
     p.fill('#branchName','Foam');click('forkSheet .go')
-    click('sliders button:nth-of-type(2)');click('save')
+    click('sliders button:nth-of-type(2)');validate(p)
     click('diffSheet button[value=only]')
     next_data=export()
     parent,child=next_data['iems'][0]['sessions']
