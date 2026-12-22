@@ -221,7 +221,7 @@ async function handleAudioFile(file) {
   if (!isAudio) { showToast('Sila pilih fail audio.', 'amber'); return; }
   if(state.testActive&&file&&!confirm('Tukar lagu dan batalkan ujian yang belum selesai?'))return;
   if(file&&state.testActive){state.testActive=false;resume9.hidden=true}
-  clearExtraTracks();state.mainFileKey=trackKey(file);
+  cancelExtraLoad();
   cancelClipAnalysis?.();
   const token = ++analysisToken;state.analyzing=true;refreshSetup();
   if(state.isPlaying)stopAudio();state.customBuffer=null;state.bandClips=null;state.qualityGrid=null;
@@ -230,11 +230,16 @@ async function handleAudioFile(file) {
   $('fileClipSummary').textContent = 'Membaca fail audio...';
   try {
     ensureAudio();
-    const buf = await audioCtx.decodeAudioData(await file.arrayBuffer());
+    const bytes=await file.arrayBuffer(),key=await trackKey(file,bytes);
+    if(token!==analysisToken)return;
+    const buf = await audioCtx.decodeAudioData(bytes);
     if (token !== analysisToken) return;
     if(buf.duration<6.1)throw Error('short');
     const {active,activity}=audioActivity(buf);state.activity9=activity;
     if(active<buf.sampleRate*6)throw Error('short');
+    state.mainFileKey=key;
+    state.extraTracks=state.extraTracks.filter(t=>t.key!==key);
+    if(state.finalTrackKey===key)state.finalTrackKey=null;
     state.trackSerial=(state.trackSerial||0)+1;state.customBuffer = buf;
     state.bandClips = null; state.bandClipAlts = null; state.bandAltIdx = zeros();
     state.chorusClip = null; state.songSpecWeights = null; state.clipSpec = null;
@@ -671,7 +676,7 @@ uploadLabel.tabIndex=0;uploadLabel.setAttribute('role','button');
 uploadLabel.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();$('fileInput').click()}};
 function refreshSetup(){
  sourceOptions.firstChild.textContent='Sumber · '+({file:'Lagu sendiri',pink:'Pink noise',beat:'Rentak',synth:'Kord'})[state.source];
- if($('extraBox'))$('extraBox').hidden=state.source!=='file';
+ if($('extraBox')){ $('extraBox').hidden=state.source!=='file';renderExtraTracks() }
  const file=state.source==='file',busy=file&&(state.analyzing||state.loadingExtra),missing=file&&!state.customBuffer;
  $('startTestBtn').disabled=!!(busy||missing);
  $('startTestBtn').firstElementChild.textContent=busy?'Menganalisis lagu…':missing?'Pilih fail lagu dahulu':state.testActive?'Ujian baharu':'Semak peak · 20 saat';
@@ -1031,7 +1036,7 @@ const learnModeBox=uiElement('label','mixMode');
 learnModeBox.innerHTML='<input id="learnMode" type="checkbox"><span>Test & Learn<small>5 slider dahulu, kemudian ujian buta. Import FR untuk belajar merentas IEM.</small></span>';
 const learnTools=uiElement('div','learnTools');
 learnTools.hidden=true;
-learnTools.innerHTML='<label><input type="checkbox" id="useHistory" checked> Guna sejarah sesi yang layak</label><small>FR 711 dan 5128 diasingkan. Matikan untuk sesi bebas.</small><div id="extraBox"><label>Lagu tambahan · pilihan<input type="file" accept="audio/*,.flac" multiple id="extraFiles"></label><small id="extraNote">Pilih sehingga 3 fail. Lagu terakhir dikhaskan untuk semakan akhir.</small><button id="clearTracks" hidden>Buang lagu tambahan</button></div>';
+learnTools.innerHTML='<label><input type="checkbox" id="useHistory" checked> Guna sejarah sesi yang layak</label><small>FR 711 dan 5128 diasingkan. Matikan untuk sesi bebas.</small><div id="extraBox"><strong>Lagu tambahan <span id="extraCount">0/3</span></strong><small id="extraNote" role="status"></small><div id="extraList"></div><input type="file" accept="audio/*,.flac" multiple id="extraFiles" hidden><div class="extraActions"><button id="addTrack">+ Tambah lagu</button><button id="cancelTracks" hidden>Batal muat</button><button id="clearTracks" hidden>Buang semua</button></div></div>';
 mixMode.before(learnModeBox,learnTools);
 updateModeHint();
 window.addEventListener('hashchange',updateModeHint);
@@ -1103,33 +1108,91 @@ function renderMix(){
  for(const el of mixClips.children){
    const i=Number(el.dataset.clip);
    el.hidden=i>=0?!state.autoClip:i<-1&&(!state.learning||!state.runTracks?.[-i-2]);
+   if(i<-1&&state.runTracks?.[-i-2]?.name){
+     el.title=state.runTracks[-i-2].name;
+     el.setAttribute('aria-label',el.textContent+' · '+el.title);
+   }
    el.setAttribute('aria-pressed',i===r.clipBand);
  }
 }
 
-// Keep only one short clip per extra song, never the decoded album in memory.
+// Keep only short decoded clips. A pending batch never mutates the live list.
 let trackJob=0;
-function trackKey(file){return file.name+'|'+file.size+'|'+file.lastModified}
-function clearExtraTracks(){
+state.extraTracks=[];
+async function trackKey(file,bytes){
+ if(!globalThis.crypto?.subtle)return file.name+'|'+file.size;
+ const hash=await crypto.subtle.digest('SHA-256',bytes);
+ return Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('');
+}
+function cancelExtraLoad(){
  trackJob++;
  if(state.loadingExtra)cancelClipAnalysis?.();
- state.loadingExtra=false;state.extraTracks=[];
- $('extraNote').textContent='Pilih sehingga 3 fail. Lagu terakhir dikhaskan untuk semakan akhir.';
- $('clearTracks').hidden=true;refreshSetup();
+ state.loadingExtra=false;
 }
-$('clearTracks').onclick=clearExtraTracks;
-$('extraFiles').onchange=async e=>{
+function renderExtraTracks(){
+ const tracks=state.extraTracks,locked=!!(state.testActive||state.loadingExtra||state.analyzing);
+ const list=$('extraList');
+ list.replaceChildren();
+ $('extraCount').textContent=tracks.length+'/3';
+ $('addTrack').hidden=tracks.length===3;
+ $('addTrack').disabled=locked||!state.customBuffer;
+ $('clearTracks').hidden=!tracks.length||state.loadingExtra;
+ $('clearTracks').disabled=locked;
+ $('cancelTracks').hidden=!state.loadingExtra;
+ if(!state.loadingExtra)$('extraNote').textContent=state.testActive?'Selesaikan ujian sebelum mengubah lagu.':
+   !state.customBuffer?'Pilih lagu utama dahulu.':tracks.length?'Pilih satu lagu untuk semakan akhir. Lagu lain digunakan pada slider.':'Tambah satu demi satu atau pilih sehingga tiga fail.';
+ let sliderNumber=2;
+ const selected=tracks.find(t=>t.key===state.finalTrackKey)||tracks.at(-1);
+ for(const track of tracks){
+   const row=uiElement('div','extraTrack');
+   const label=uiElement('label',''),radio=uiElement('input','');
+   radio.type='radio';radio.name='finalTrack';radio.disabled=locked;
+   radio.checked=selected===track;
+   radio.setAttribute('aria-label','Semakan akhir · '+track.name);
+   radio.onchange=()=>{state.finalTrackKey=track.key;renderExtraTracks()};
+   const info=uiElement('span','',track.name);
+   info.append(uiElement('small','',radio.checked?'Semakan akhir':'Slider · Lagu '+sliderNumber++));
+   label.append(radio,info);
+   const replace=uiElement('button','','Ganti'),remove=uiElement('button','','Buang');
+   replace.disabled=remove.disabled=locked;
+   replace.setAttribute('aria-label','Ganti '+track.name);
+   remove.setAttribute('aria-label','Buang '+track.name);
+   replace.onclick=()=>{
+     const picker=uiElement('input','');
+     picker.type='file';picker.accept=$('extraFiles').accept;
+     picker.onchange=()=>loadExtraTracks([...picker.files],track);
+     picker.click();
+   };
+   remove.onclick=()=>{
+     state.extraTracks=tracks.filter(t=>t!==track);
+     if(track.key===state.finalTrackKey)state.finalTrackKey=null;
+     renderExtraTracks();
+   };
+   row.append(label,replace,remove);list.append(row);
+ }
+}
+$('addTrack').onclick=()=>$('extraFiles').click();
+$('cancelTracks').onclick=()=>{cancelExtraLoad();refreshSetup()};
+$('clearTracks').onclick=()=>{state.extraTracks=[];state.finalTrackKey=null;renderExtraTracks()};
+$('extraFiles').onchange=e=>{
  const files=Array.from(e.target.files);e.target.value='';
- if(!files.length)return;
- if(state.testActive||!state.customBuffer||state.analyzing)return showToast('Sediakan lagu utama sebelum ujian.','amber');
- if(files.length>3||new Set([state.mainFileKey,...files.map(trackKey)]).size!==files.length+1)
-   return showToast('Pilih sehingga tiga fail berbeza daripada lagu utama.','amber');
- clearExtraTracks();const job=trackJob,tracks=[];
- state.loadingExtra=true;$('clearTracks').hidden=false;refreshSetup();
+ loadExtraTracks(files);
+};
+async function loadExtraTracks(files,replace=null){
+ if(!files.length||state.loadingExtra||state.testActive||!state.customBuffer||state.analyzing)return;
+ const tracks=[...state.extraTracks],index=tracks.indexOf(replace);
+ if(replace&&(index<0||files.length!==1))return;
+ if(!replace&&tracks.length+files.length>3)return showToast('Maksimum tiga lagu tambahan. Buang atau ganti satu lagu.','amber');
+ const job=++trackJob;
+ state.loadingExtra=true;refreshSetup();
  try{
    for(const file of files){
      $('extraNote').textContent='Menganalisis '+file.name;
-     const buf=await audioCtx.decodeAudioData(await file.arrayBuffer());
+     const bytes=await file.arrayBuffer(),key=await trackKey(file,bytes);
+     if(job!==trackJob)return;
+     if(key===state.mainFileKey||tracks.some(t=>t.key===key))
+       return showToast('Lagu ini sudah dipilih. Senarai asal dikekalkan.','amber');
+     const buf=await audioCtx.decodeAudioData(bytes);
      if(job!==trackJob)return;
      if(buf.duration<8)throw Error();
      const a=await analyzeSongClips(buf,()=>{},()=>job!==trackJob);
@@ -1142,11 +1205,13 @@ $('extraFiles').onchange=async e=>{
        const fade=Math.round(sr*.02);
        for(let k=0;k<fade;k++){x[k]*=k/fade;x[x.length-1-k]*=k/fade}
      }
-     tracks.push({buf:clip,spec:a.clipSpec.chorus});
+     const track={key,name:file.name,buf:clip,spec:a.clipSpec.chorus};
+     if(replace)tracks[index]=track;
+     else tracks.push(track);
    }
+   if(replace&&state.finalTrackKey===replace.key)state.finalTrackKey=tracks[index].key;
    state.extraTracks=tracks;
-   $('extraNote').textContent='Untuk slider · '+files.slice(0,-1).map(x=>x.name).join(', ')+(files.length===1?'lagu utama':'')+' · Semakan akhir · '+files.at(-1).name;
  }catch{
-   if(job===trackJob){clearExtraTracks();showToast('Pilih fail yang boleh dimainkan, minimum 8 saat dengan 6 saat muzik yang jelas.','amber')}
+   if(job===trackJob)showToast('Senarai asal dikekalkan. Pilih audio minimum 8 saat dengan 6 saat muzik yang jelas.','amber');
  }finally{if(job===trackJob){state.loadingExtra=false;refreshSetup()}}
-};
+}

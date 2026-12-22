@@ -500,7 +500,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   state.joint=null;
   state.prediction=null;
   state.runTracks=state.learning&&state.source==='file'?[...(state.extraTracks||[])]:[];
-  state.runHoldout=state.runTracks.pop()||null;
+  const finalIndex=state.runTracks.findIndex(t=>t.key===state.finalTrackKey);
+  state.runHoldout=finalIndex<0?state.runTracks.pop()||null:state.runTracks.splice(finalIndex,1)[0];
   state.mix=null;
   state.runHz=extra?sessionBands(priorSession)[0].freq:60;
   state.recovering=!!(focus&&isDraft(priorSession));

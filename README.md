@@ -9,7 +9,7 @@ Seret skala logaritma 1–12 kHz atau tekan Main untuk sweep 20 saat. Laras deng
 ## Test & Learn
 
 1. Di **Sedia**, aktifkan **Test & Learn**. Import FR mentah serta pilih rig 711 atau 5128 untuk belajar daripada sejarah. Tanpa FR, ujian masih menghasilkan delta EQ. Mod biasa dan Slider A/B lama masih tersedia.
-2. Muatkan lagu utama. Pilih sehingga tiga fail tambahan jika mahu. Fail terakhir mengikut urutan yang dipaparkan dikhaskan untuk semakan akhir. Fail tambahan lain tersedia semasa pelarasan. Hanya klip pendek disimpan di memori. Ujian jalur menggunakan lagu utama.
+2. Muatkan lagu utama. Tambah sehingga tiga lagu serentak atau satu demi satu. Ketik nama lagu untuk menetapkannya sebagai semakan akhir. Secara lalai lagu terakhir digunakan. Ganti atau buang setiap lagu secara individu. Fail tambahan lain tersedia semasa pelarasan. Hanya klip pendek disimpan di memori. Ujian jalur menggunakan lagu utama.
 3. Selepas semakan peak, laras tilt, bass, sub-bass, upper mids dan treble. Arah setiap slider diacak. Semua slider bermula di tengah (50%). Ketik peratus untuk memilih tengah. Slider yang dibiarkan tidak menyumbang pilihan kepada model.
 4. Ujian buta memeriksa semua enam jalur dan mengutamakan perbandingan bermaklumat. Sehingga 26 pusingan termasuk slider dan semakan akhir. Pilih sama suka atau langkau jika perlu.
 5. Di **Hasil → Sesi**, pilih **Gabung sesi layak** untuk memaparkan target peribadi daripada sesi yang layak pada satu rig. Semak dan eksport CSV di Eksport. Menukar pilihan pada graf tidak mengubah sejarah latihan. Gunakan tanda **Guna untuk pembelajaran** pada kad sesi untuk mengecualikan sesi daripada ramalan akan datang.
