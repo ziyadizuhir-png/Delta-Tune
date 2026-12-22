@@ -26,6 +26,24 @@ with sync_playwright() as w:
         assert not errors, errors
         print(name,flush=True)
 
+    run('raw source offset, silent intro and FR cancellation',"""
+      ensureAudio();
+      const sr=audioCtx.sampleRate,buf=audioCtx.createBuffer(1,12*sr,sr);
+      const data=buf.getChannelData(0);
+      for(let j=4*sr;j<data.length;j++)data[j]=.1*Math.sin(2*Math.PI*110*j/sr);
+      check(extraStart(buf,0)===4*sr,'skip silent intro');
+      Object.assign(state,{source:'file',customBuffer:buf,step:2,autoLevel:true,autoClip:false,guided:false,
+        currentTrial:{phase:'band',bandIdx:1},phase:'band',activity9:audioActivity(buf).activity});
+      const clip=getDesiredFileClip(),filters=[{type:'peaking',freq:110,q:1,gain:6}];
+      const pair=matchExcerpt(filters,[],sr);
+      check(clip.start===4&&Math.abs(20*Math.log10(pair.A/pair.B)+6)<.03,'match real source');
+      let resolve;
+      const pending=readFr({text:()=>new Promise(r=>resolve=r)},'setup');
+      clearSetupFrBtn.click();resolve('late');check(await pending===null,'clear during read');
+      state.testActive=true;
+      await handleAudioFile({type:'text/plain',name:'bad.txt'});
+      check(state.testActive,'invalid file keeps session');
+    """)
     run('replay, coverage, missing ID and undo',"""
       selectSource('pink');startBlindTest(false,true);initPosteriors();
       const p=Array.from(state.posteriors[0]), context=stimulusKey();
@@ -117,6 +135,13 @@ with sync_playwright() as w:
       navigate(2);
       state.bandTrialCounts=BANDS.map(()=>1);state.indivTrials=6;
       state.trialLog=BANDS.map((_,i)=>({choice:i%2?'A':'B',context:stimulusKey()}));
+      const original=JSON.stringify(old);
+      state.finalVote='target';saveCurrentSession(true);
+      check(JSON.stringify(old)===original&&state.sessions.length===1,'reject diffuse posterior');
+      state.posteriors=BANDS.map(()=>makePrior(0,1,.04));
+      state.posteriorStats=state.posteriors.map(posteriorMeanSd);
+      state.finalVote='stock';saveCurrentSession(true);
+      check(JSON.stringify(old)===original&&state.sessions.length===1,'retain original on stock vote');
       state.finalVote='target';finishTest();
       check(old.frName==='a.txt'&&old.measurementRig==='5128'&&old.frCurve.length===240&&old.peakHz.length===1,'metadata');
       check(old.confidence.coverage===1&&old.bandTrialCounts.every(n=>n===4),'inherited coverage');

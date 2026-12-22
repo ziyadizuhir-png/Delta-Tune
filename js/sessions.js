@@ -86,7 +86,7 @@ function getPersonalTargetSessions() {
 function compatibleShelves(sel){return sel.filter(s=>sessionBands(s)===sessionBands(sel[0]))}
 function getApreSessionWeight(s, freq) {
   // Frequency-local uncertainty is interpolated across the six tested psychoacoustic bands.
-  const stats = Array.isArray(s.posteriorStats) && s.posteriorStats.length === NB ? s.posteriorStats : null;
+  const stats = Array.isArray(s.posteriorStats) && s.posteriorStats.length === NB && s.posteriorStats.every(x=>Number.isFinite(x?.sd)) ? s.posteriorStats : null;
   const bands = sessionBands(s);
   let sd = s.confidence && Number.isFinite(s.confidence.sd) ? s.confidence.sd : 1.25;
   if (stats) {
@@ -101,7 +101,10 @@ function getApreSessionWeight(s, freq) {
   if (!Number.isFinite(sd)) sd = 1.25;
   const quality = s.confidence && Number.isFinite(s.confidence.quality) ? Math.max(s.testEngine==='quick-precision-v6' ? .1:.5, Math.min(1, s.confidence.quality / 100)) : .75;
   const catchFactor = ['review-v8','evidence-92','evidence-93','evidence-10','evidence-11','evidence-6b1'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
-  const weight=i=>1/(1+.6*Math.min(3,s.review?.weakBands?.[i]||0));
+  const weight=i=>{
+    const n=s.review?.weakBands?.[i];
+    return 1/(1+.6*(Number.isFinite(n)?Math.max(0,Math.min(3,n)):0));
+  };
   let j=0;while(j<NB-2&&bands[j+1].freq<freq)j++;
   const blend=Math.max(0,Math.min(1,Math.log(freq/bands[j].freq)/Math.log(bands[j+1].freq/bands[j].freq)));
   const local=weight(j)*(1-blend)+weight(j+1)*blend;

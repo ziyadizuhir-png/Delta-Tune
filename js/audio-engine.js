@@ -548,24 +548,26 @@ function matchExcerpt(fa,fb,sr){
    if(result)trialLevels.set(r,{...result,key:'pink'+sr});
    return result;
  }
- if(!r||state.step!==2||!state.autoLevel||state.source!=='file'||!state.customBuffer||(state.guided===false&&!extraTrack()))return null;
- const clip=getDesiredFileClip(),key=state.trackSerial+'|'+clip.key+'|'+sr;
+ if(!r||state.step!==2||!state.autoLevel||state.source!=='file'||!state.customBuffer)return null;
+ const clip=getDesiredFileClip(),key=[state.trackSerial,clip.key,clip.start,clip.end,state.autoClip,sr].join('|');
  const cached=trialLevels.get(r);if(cached?.key===key)return cached;
- const buf=state.autoClip?getLoopBuffer(clip):getLoopBuffer({...clip,end:Math.min(clip.end,clip.start+7)});
- if(!buf || sr!==buf.sampleRate)return null;
- const n=Math.min(buf.length,Math.round(sr*minimumListeningMs()/1000));
- const result=measurePair(fa,fb,sr,buf,n);
+ // Follow startAudio exactly, including the unprocessed source when Auto-Clip is off.
+ const loop=clip.extra?extraTrack().buf:state.autoClip&&clip.key!=='full'?getLoopBuffer(clip):null;
+ const buf=loop||state.customBuffer,offset=loop?0:Math.round(clip.start*sr);
+ if(sr!==buf.sampleRate||offset<0||offset>=buf.length)return null;
+ const n=Math.min(buf.length-offset,Math.round(sr*minimumListeningMs()/1000));
+ const result=measurePair(fa,fb,sr,buf,n,offset);
  if(result)trialLevels.set(r,{...result,key});
  return result;
 }
-function measurePair(fa,fb,sr,buf,n){
+function measurePair(fa,fb,sr,buf,n,offset=0){
  const x=new Float64Array(n),k=weightingStages(sr);
  function render(filters){
   const coeffs=filters.filter(f=>Math.abs(f.gain)>.0001).map(f=>PEQEngine.coefficients(f,sr));
   let energy=0,peak=0;
   for(let ch=0;ch<Math.min(2,buf.numberOfChannels);ch++){
    const data=buf.getChannelData(ch);
-   for(let j=0;j<n;j++)x[j]=data[j]*Math.min(1,j/(.05*sr));
+   for(let j=0;j<n;j++)x[j]=data[offset+j]*Math.min(1,j/(.05*sr));
    for(const c of coeffs)filterBlock(x,c);
    for(let j=0;j<n;j++)peak=Math.max(peak,Math.abs(x[j]));
    for(const c of k)filterBlock(x,c);
@@ -681,7 +683,11 @@ function canSubmitChoice(){
 }
 function updateDwellUI() {
   if(state.step===2&&state.phase==='mix'){
-    $('mixDone').disabled=!(state.volume>0&&state.heardMsA+state.heardMsB>=1500);
+    const button=$('mixDone');
+    button.disabled=!(state.volume>0&&state.heardMsA+state.heardMsB>=1500);
+    const label=button.disabled?(state.volume<=0?'Naikkan volum untuk mendengar':!state.isPlaying?'Tekan Main untuk sambung':'Dengar tetapan selama 1.5 s…')
+      :state.learning?'Teruskan ujian buta →':'Bandingkan dengan asal →';
+    if(button.textContent!==label)button.textContent=label;
     return;
   }
   const a=state.heardMsA>=minimumListeningMs(),b=state.heardMsB>=minimumListeningMs(), c=!isSensitivityTrial()||state.heardMsC>=minimumListeningMs();
@@ -706,7 +712,7 @@ function updateDwellUI() {
   $('skip7').disabled=!ready;
   $('skip7').hidden=!!state.cross;
   $('autoToggleBtn').disabled=!ready||isSensitivityTrial();
-  for(const id of ['A','B','C'])$('auditionCard'+id).disabled=!ready&&state.isPlaying;
+  for(const id of ['A','B','C'])$('auditionCard'+id).disabled=!!state.passOrder?.length&&state.isPlaying;
   for(const key of ['chooseABtn','chooseTieBtn','chooseBBtn'])$(key).disabled=!ready;
   const hint = $('dwellHintText');
   if (hint) {

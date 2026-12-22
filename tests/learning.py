@@ -17,7 +17,7 @@ with sync_playwright() as w:
  print(p.evaluate("""()=>{
  window.check=(x,m)=>{if(!x)throw Error(m)};
  window.sample=(id,g)=>({id,name:id,measurementRig:'5128',testEngine:'guided-6b1',subHz:60,
-   confidence:{quality:85,sd:1},review:{validation:'target',valid:2,passed:2,flags:[],failures:0},
+   confidence:{quality:85,sd:1},review:{validation:'target',valid:2,passed:2,flags:[],failures:0,controls:[true,true]},
    bandTrialCounts:Array(6).fill(2),deltas:g,frCurve:LOG_FREQS.map(f=>-PEQEngine.evalBandsDb(f,g))});
  const source=sample('one',[3,1,0,-1,1,2]),fr=source.frCurve;
  const pred=ss=>learnFor(fr,'5128',ss);
@@ -27,6 +27,9 @@ with sync_playwright() as w:
  check(JSON.stringify(pred([source]))===JSON.stringify(pred([source,{...source,id:'two',peakHz:[{freq:6000,q:5,gain:-4}]}])),'duplicate/peak');
  const learned={...source,testEngine:'learn-1',learning:{fresh:source.deltas},deltas:zeros()};
  check(JSON.stringify(pred([source]))===JSON.stringify(pred([learned])),'fresh estimates');
+ check(!pred([{...learned,learning:{fresh:Array(6).fill(99)}},{...source,review:{...source.review,controls:[null,null]}},
+   {...source,confidence:{quality:101}}]),'reject corrupt or unchecked history');
+ check(finiteArr(pred([{...source,posteriorStats:Array(6).fill(null),review:{...source.review,weakBands:['bad']}}]).gains,6),'finite weights');
  const data=[source,sample('two',[-3,2,-1,0,2,-2]),sample('three',[1,-2,2,1,-3,1])];
  let base=0,warm=0;
  for(const item of data){
@@ -58,9 +61,15 @@ with sync_playwright() as w:
  check(!mix4.closest('.mixRow').hidden&&document.documentElement.scrollWidth<=innerWidth,'mobile');
  mixClips.querySelector('[data-clip="-2"]').click();
  check(srcNode.buffer===state.runTracks[0].buf,'extra');
- mix1.value=80;mix1.oninput();
+ check(state.profileA.every(x=>x===0)&&state.currentTrial.positions.every(x=>x===50),'neutral audition');
+ state.heardMsA=3000;mix1.value=80;mix1.oninput();
+ check(mixDone.disabled,'listen after change');
+ const heard=JSON.stringify(state.profileA);
  window.done=()=>{state.heardMsA=3000;updateDwellUI();mixDone.click()};
  done();check(state.phase==='band'&&state.mix.positions[4]===50&&!state.mix.touched[4],'neutral');
+ check(JSON.stringify(state.mix.gains)===heard,'saved slider matches audition');
+ state.passOrder=[];state.heardMsA=state.heardMsB=0;updateDwellUI();
+ check(!auditionCardB.disabled&&chooseBBtn.disabled,'manual listen before voting');
  undoRound();check(state.phase==='mix'&&mix1.value==='80','undo mix');done();
  window.answer=x=>{state.passOrder=[];state.heardMsA=state.heardMsB=state.heardMsC=9000;submitChoice(x)};
  for(let i=0;i<26&&state.phase!=='validate';i++){

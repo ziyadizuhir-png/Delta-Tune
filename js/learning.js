@@ -3,11 +3,12 @@ function learningPool(sessions,rig){
  if(!knownRig(rig))return [];
  return sessions.filter(s=>s.measurementRig===rig&&!s.archived&&!s.excludeLearning&&!isDraft(s)&&
    validGridArr(s.frCurve)&&finiteArr(s.deltas,NB)&&finiteArr(s.bandTrialCounts,NB)&&
-   s.deltas.every(x=>Math.abs(x)<=9)&&s.bandTrialCounts.every(n=>n>=2)&&s.confidence?.quality>=65&&
+   s.deltas.every(x=>Math.abs(x)<=9)&&s.bandTrialCounts.every(n=>n>=2)&&Number.isFinite(s.confidence?.quality)&&s.confidence.quality>=65&&s.confidence.quality<=100&&
    s.review?.validation==='target'&&!s.review.biased&&!s.review.poorFit&&
+   Array.isArray(s.review.controls)&&s.review.controls.includes(true)&&!s.review.belowChance&&
    !s.review.indeterminate&&s.review.valid>=1&&s.review.passed===s.review.valid&&
    !s.review.refined&&s.review.failures<2&&!s.review.contextChanged&&
-   (s.testEngine==='guided-6b1'||(s.testEngine==='learn-1'&&finiteArr(s.learning?.fresh,NB))));
+   (s.testEngine==='guided-6b1'||(s.testEngine==='learn-1'&&finiteArr(s.learning?.fresh,NB)&&s.learning.fresh.every(x=>Math.abs(x)<=9))));
 }
 function learnFor(fr,rig,sessions){
  if(!validGridArr(fr)||!knownRig(rig))return null;

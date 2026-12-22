@@ -605,7 +605,7 @@ function prepareRound() {
     r={phase:'mix',bandIdx:-1,base,positions:[50,50,50],clipBand:-1};
     if(state.learning){
       r.signs=Array.from({length:5},()=>Math.random()<.5?-1:1);
-      r.positions=r.signs.map(()=>46+Math.floor(9*Math.random()));
+      r.positions=r.signs.map(()=>50);
       r.touched=r.signs.map(()=>false);
     }
     state.profileA=sliderGains(r,r.positions);state.profileB=[...state.profileA];

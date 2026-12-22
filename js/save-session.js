@@ -45,14 +45,14 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
       selectSaved(existing);state.hasUnsavedTestRun=false;
       showToast('Pemulihan belum cukup. Draf asal dikekalkan.','amber');return;
     }
+    // Never publish an incomplete follow-up or overwrite a valid result with it.
+    if(!confidence||confidence.quality<55||state.finalVote!=='target'||(state.focusBand!=null&&(review.evidenceCount<2||review.indeterminate))||
+      (state.detailOnly&&!state.detailAccepted)){
+      state.deltas=[...existing.deltas];state.fine=[...fineOf(existing)];
+      selectSaved(existing);state.hasUnsavedTestRun=false;
+      showToast('Bukti tambahan belum cukup. Profil asal dikekalkan.','amber');return;
+    }
     if(state.focusBand!=null||state.detailOnly){
-      // Never publish an incomplete follow-up or overwrite a valid result with it.
-      if(!confidence||confidence.quality<55||state.finalVote!=='target'||(state.focusBand!=null&&(review.evidenceCount<2||review.indeterminate))||
-        (state.detailOnly&&!state.detailAccepted)){
-        state.deltas=[...existing.deltas];state.fine=[...fineOf(existing)];
-        selectSaved(existing);state.hasUnsavedTestRun=false;
-        showToast('Bukti tambahan belum cukup. Profil asal dikekalkan.','amber');return;
-      }
       review.decisive+=Number(existing.review?.decisive)||0;
       for(const k of ['weakBands','skippedBands','conflicts']){
         review[k]=review[k].map((n,i)=>n+(Number(existing.review?.[k]?.[i])||0));
@@ -88,6 +88,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
     if(recovered)existing.draft=false;
     existing.subHz=subHz;existing.diagnostics=diagnostics;
+    existing.learning=null;existing.mix=null;existing.mode='Diperhalusi';
     existing.testEngine = 'guided-6b1'; existing.apreVersion = 1;
     selectSaved(existing);
     state.hasUnsavedTestRun = false;

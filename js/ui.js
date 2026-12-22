@@ -190,12 +190,37 @@ function selectSource(src) {
 }
 
 let analysisToken = 0;
+function audioActivity(buf){
+    let active=0;const activity=new Uint32Array(Math.ceil(buf.duration*10)+1);
+    for(let j=0;j<buf.length;j+=1024){
+      let hit=false,at=j;
+      for(let c=0;c<Math.min(2,buf.numberOfChannels)&&!hit;c++){
+       const samples=buf.getChannelData(c);for(let k=j;k<j+1024;k+=4)if(Math.abs(samples[k])>.0001){hit=true;at=k;break}
+      }
+      if(hit){active+=Math.min(1024,buf.length-j);activity[1+Math.floor(10*at/buf.sampleRate)]=1}
+    }
+    for(let j=1;j<activity.length;j++)activity[j]+=activity[j-1];
+    return {active,activity};
+}
+// The reserved song must have a usable six-second validation passage.
+function extraStart(buf,preferred){
+  const {activity,active}=audioActivity(buf),sr=buf.sampleRate;
+  if(active<6*sr)throw Error('short');
+  const last=Math.floor((buf.length-8*sr)*10/sr);
+  const score=j=>activity[j+60]-activity[j];
+  let best=Math.max(0,Math.min(last,Math.round(preferred*10)));
+  if(score(best)<51){
+    for(let j=0;j<=last;j++)if(score(j)>score(best))best=j;
+    if(score(best)<51)throw Error('silent');
+  }
+  return Math.round(best*sr/10);
+}
 async function handleAudioFile(file) {
-  if(state.testActive&&file&&!confirm('Tukar lagu dan batalkan ujian yang belum selesai?'))return;
-  if(file&&state.testActive){state.testActive=false;resume9.hidden=true}
   if (!file) return;
   const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i.test(file.name);
   if (!isAudio) { showToast('Sila pilih fail audio.', 'amber'); return; }
+  if(state.testActive&&file&&!confirm('Tukar lagu dan batalkan ujian yang belum selesai?'))return;
+  if(file&&state.testActive){state.testActive=false;resume9.hidden=true}
   clearExtraTracks();state.mainFileKey=trackKey(file);
   cancelClipAnalysis?.();
   const token = ++analysisToken;state.analyzing=true;refreshSetup();
@@ -208,15 +233,7 @@ async function handleAudioFile(file) {
     const buf = await audioCtx.decodeAudioData(await file.arrayBuffer());
     if (token !== analysisToken) return;
     if(buf.duration<6.1)throw Error('short');
-    let active=0;const activity=new Uint32Array(Math.ceil(buf.duration*10)+1);
-    for(let j=0;j<buf.length;j+=1024){
-      let hit=false;
-      for(let c=0;c<buf.numberOfChannels&&!hit;c++){
-       const samples=buf.getChannelData(c);for(let k=j;k<j+1024;k+=4)if(Math.abs(samples[k])>.0001){hit=true;break}
-      }
-      if(hit){active+=1024;activity[1+Math.floor(10*j/buf.sampleRate)]=1}
-    }
-    for(let j=1;j<activity.length;j++)activity[j]+=activity[j-1];state.activity9=activity;
+    const {active,activity}=audioActivity(buf);state.activity9=activity;
     if(active<buf.sampleRate*6)throw Error('short');
     state.trackSerial=(state.trackSerial||0)+1;state.customBuffer = buf;
     state.bandClips = null; state.bandClipAlts = null; state.bandAltIdx = zeros();
@@ -286,10 +303,22 @@ $('startTestBtn').addEventListener('click', () => {
 });
 
 // Step 1 FR import (fixed: always reset e.target.value so re-importing edited same-name file works)
+// Each input owns its pending read. Clearing or replacing it cancels older results.
+const frReads={setup:0,replace:0,external:0};
+async function readFr(file,key){
+  const job=++frReads[key];
+  try{
+    const raw=await file.text();
+    return job===frReads[key]?raw:null;
+  }catch{
+    if(job===frReads[key])showToast('Fail FR tidak dapat dibaca.','amber');
+    return null;
+  }
+}
 $('setupFrInput').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
-  const text = await file.text();
+  const text=await readFr(file,'setup');if(text===null)return;
   const pts = PEQEngine.parseFrText(text);
   if (!pts) {
     showToast(PEQEngine.isLikelyEqPreset(text) ? 'Fail ini kelihatan seperti preset EQ (GraphicEQ/Filter). Import data pengukuran FR IEM dalam format frequency, dB — bukan preset EQ.' : 'Format FR tidak sah. Sila gunakan data pengukuran frequency, dB.', 'amber');
@@ -301,7 +330,7 @@ $('setupFrInput').addEventListener('change', async e => {
   showToast(`FR dimuat & dilicinkan: ${file.name}`);
 });
 $('clearSetupFrBtn').addEventListener('click', () => {
-  state.setupFrPoints = null; state.setupFrName = '';
+  frReads.setup++;state.setupFrPoints = null; state.setupFrName = '';
   $('setupFrInput').value = '';
   $('setupFrStatus').textContent = 'Tiada fail — disimpan sebagai Delta Sahaja';
   $('clearSetupFrBtn').classList.add('hidden');
@@ -388,7 +417,9 @@ $('targetIemSelect').addEventListener('change', e => { state.targetIemId = e.tar
 $('replaceFrInput').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file || !state.replaceFrTargetId) return;
-  const text = await file.text();
+  const target=state.sessions.find(s=>s.id===state.replaceFrTargetId);
+  const text=await readFr(file,'replace');
+  if(text===null||!target||target.id!==state.replaceFrTargetId||!state.sessions.includes(target))return;
   const pts = PEQEngine.parseFrText(text);
   if (!pts) {
     showToast(PEQEngine.isLikelyEqPreset(text) ? 'Fail ini kelihatan seperti preset EQ (GraphicEQ/Filter). Import data pengukuran FR IEM dalam format frequency, dB — bukan preset EQ.' : 'Format FR tidak sah. Sila gunakan data pengukuran frequency, dB.', 'amber');
@@ -422,7 +453,8 @@ function loadExternalTarget() {
 // External target IEM: used only as the destination for Cross-IEM AutoEQ; never enters APRE reconstruction.
 $('externalTargetFrInput').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = ''; if (!file) return;
-  const raw = await file.text(), pts = PEQEngine.parseFrText(raw);
+  const raw=await readFr(file,'external');if(raw===null)return;
+  const pts=PEQEngine.parseFrText(raw);
   if (!pts) { showToast(PEQEngine.isLikelyEqPreset(raw) ? 'Fail kelihatan seperti preset EQ, bukan FR measurement.' : 'Format FR tidak sah. Gunakan frequency,dB.', 'amber'); return; }
   state.externalTargetFr = pts; state.externalTargetName = ($('externalTargetName').value || file.name.replace(/\.[^.]+$/, '')).trim(); state.externalTargetRig = $('externalTargetRig').value || 'unknown';
   state.targetIemId = '__external__'; $('clearExternalTargetBtn').classList.remove('hidden'); persistExternalTarget();
@@ -431,7 +463,7 @@ $('externalTargetFrInput').addEventListener('change', async e => {
 });
 $('externalTargetRig').addEventListener('change', () => { state.externalTargetRig = $('externalTargetRig').value || 'unknown'; if(state.externalTargetFr){ if(isExternalTargetRigCompatible())state.targetIemId='__external__';persistExternalTarget(); renderResults(); } });
 $('externalTargetName').addEventListener('change', () => { state.externalTargetName = $('externalTargetName').value.trim(); if (state.externalTargetFr) { state.targetIemId='__external__'; persistExternalTarget(); invalidatePeqCache(); renderResults(); } });
-$('clearExternalTargetBtn').addEventListener('click', () => { state.externalTargetFr=null; state.externalTargetName=''; state.externalTargetRig='unknown'; state.targetIemId=null; $('externalTargetRig').value='unknown'; $('externalTargetName').value=''; $('externalTargetFrInput').value=''; $('externalTargetStatus').textContent='Belum ada IEM sasaran luaran.'; $('clearExternalTargetBtn').classList.add('hidden'); persistExternalTarget(); invalidatePeqCache(); renderResults(); });
+$('clearExternalTargetBtn').addEventListener('click', () => { frReads.external++;state.externalTargetFr=null; state.externalTargetName=''; state.externalTargetRig='unknown'; state.targetIemId=null; $('externalTargetRig').value='unknown'; $('externalTargetName').value=''; $('externalTargetFrInput').value=''; $('externalTargetStatus').textContent='Belum ada IEM sasaran luaran.'; $('clearExternalTargetBtn').classList.add('hidden'); persistExternalTarget(); invalidatePeqCache(); renderResults(); });
 
 // Export
 document.querySelectorAll('.exp-tab').forEach(btn => btn.addEventListener('click', () => {
@@ -1016,6 +1048,7 @@ const mixRows=[['Tilt','Hangat','Cerah'],['Bass · 110 Hz','Ringan','Padu'],['Su
    if(r.touched){r.touched=[...r.touched];r.touched[i]=true}
    const gains=sliderGains(r,r.positions);
    state.profileA=gains;state.profileB=[...gains];
+   state.heardMsA=state.heardMsB=0;beginDwell();
    renderMix();applyCurrentEQ();
  };
  reset.onclick=()=>{range.value=50;range.oninput()};
@@ -1053,7 +1086,7 @@ function renderMix(){
  mixPanel.querySelector('p').textContent=state.learning?
    'Pilih ikut telinga. Arah A/B dirahsiakan. Ketik peratus untuk tengah. Biarkan jika tak pasti.':
    'Gerakkan slider sambil mendengar. Ketik peratus untuk kembali ke tengah.';
- mixDone.textContent=state.learning?'Teruskan ujian buta →':'Bandingkan dengan asal →';
+ updateDwellUI();
  mixRows.forEach(({range,reset,row},i)=>{
    row.hidden=i>=r.positions.length;if(row.hidden)return;
    const v=r.positions[i];range.value=v;reset.textContent=(100-v)+'% A · '+v+'% B';
@@ -1095,7 +1128,7 @@ $('extraFiles').onchange=async e=>{
      const a=await analyzeSongClips(buf,()=>{},()=>job!==trackJob);
      if(job!==trackJob)return;
      if(!a?.clipSpec?.chorus?.some(x=>x>0))throw Error();
-     const sr=buf.sampleRate,first=Math.min(Math.round(a.chorusClip.start*sr),buf.length-8*sr);
+     const sr=buf.sampleRate,first=extraStart(buf,a.chorusClip.start);
      const clip=audioCtx.createBuffer(Math.min(2,buf.numberOfChannels),Math.min(18*sr,buf.length-first),sr);
      for(let i=0;i<clip.numberOfChannels;i++){
        const x=clip.getChannelData(i);buf.copyFromChannel(x,i,first);
@@ -1107,6 +1140,6 @@ $('extraFiles').onchange=async e=>{
    state.extraTracks=tracks;
    $('extraNote').textContent='Untuk slider · '+files.slice(0,-1).map(x=>x.name).join(', ')+(files.length===1?'lagu utama':'')+' · Semakan akhir · '+files.at(-1).name;
  }catch{
-   if(job===trackJob){clearExtraTracks();showToast('Pilih fail yang boleh dimainkan, sekurang-kurangnya 8 saat.','amber')}
+   if(job===trackJob){clearExtraTracks();showToast('Pilih fail yang boleh dimainkan, minimum 8 saat dengan 6 saat muzik yang jelas.','amber')}
  }finally{if(job===trackJob){state.loadingExtra=false;refreshSetup()}}
 };
