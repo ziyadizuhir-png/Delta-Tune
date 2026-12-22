@@ -1,9 +1,10 @@
+import {reference,referenceLabel} from './tala-reference.js'
 import {targetPanel,previewTake,targetChecks} from './tala-target.js'
 import {aggregate,commitTarget} from './tala-model.js'
 import {setupSweep,cuts,candidates} from './tala-sweep.js'
 import {historyPanel} from './tala-history.js'
 import {axes,grid,normalize,align,parse,pair,macros,at,clamp,suggest,scores,check} from './tala-core.js'
-import {open,persist,valid,fresh,device} from './tala-store.js'
+import {open,persist,valid,fresh,device,upgradeEmptyDemo,switchReference} from './tala-store.js'
 import * as audio from './tala-audio.js'
 
 const $=id=>document.getElementById(id)
@@ -41,13 +42,16 @@ function bind(){
  iem=w.iems.find(i=>i.id===w.current);d=iem.draft;s=w.settings
  d.context??={};d.sweep_peaks??=[];d.branch_name??='utama'
  for(const k of fields)$(k).value=d.context[k]||''
+ $('relative').textContent='Pelarasan tambahan kepada '+referenceLabel(w)+'. Sifar mengekalkan rujukan.'
  $('branchLabel').textContent='Catatan · '+d.branch_name
  baseline=align(iem,w.base,s,audio.rate())
  quiz=d.question||null;side=0;heard=new Set()
  zone=inspect=null
  $('rig').value=$('fixture').value=w.rig_type
- $('rig').disabled=w.iems.some(i=>!i.is_demo||i.sessions.length||i.draft.quiz_matches.length)||w.base_target_id!=='DEMO'
- $('base').textContent=(w.base_target_id==='DEMO'?'DEMO · Rujukan rekaan gaya JM-1':'Rujukan sendiri')+' · '+rigName()
+ $('rig').disabled=w.iems.some(i=>!i.is_demo||i.sessions.length||i.draft.quiz_matches.length)||w.base_target_id==='custom'
+ $('base').textContent=referenceLabel(w)+' · '+rigName()
+ $('builtin').hidden=w.base_target_id===reference(w.rig_type).id
+ $('builtin').textContent='Guna '+reference(w.rig_type).name+' daripada Listener'
  $('mode').textContent=s.normalization_mode==='range_4oct'?s.normalization_center_hz+' Hz~':'1 kHz'
  $('center').value=s.normalization_center_hz
  $('center').disabled=s.normalization_mode==='point'
@@ -100,14 +104,22 @@ $('mode').onclick=()=>{
  s.normalization_center_hz=1000;bind();save()
 }
 $('center').onchange=()=>{s.normalization_center_hz=+$('center').value;bind();save()}
+function changeBase(id,base){
+ if(w.iems.some(i=>i.draft.question))return failure(Error('Selesaikan atau batalkan kuiz dahulu sebelum menukar rujukan.'))
+ if(!confirm('Gunakan rujukan ini untuk '+rigName()+'? Sesi tersimpan kekal. Pelarasan draf sedia ada akan ditambah pada rujukan baharu.'))return
+ switchReference(w,id,base);bind();save()
+}
+$('builtin').onclick=()=>{
+ const ref=reference(w.rig_type)
+ changeBase(ref.id,ref.base)
+}
 $('reference').onchange=async()=>{
  const file=$('reference').files[0]
  if(!file)return
  try{
   checkRig(file)
   const y=parse(await file.text())
-  if(!confirm('Sahkan rujukan ini diukur untuk '+rigName()+'. Fail tanpa label tidak boleh dikenal pasti secara automatik.'))return
-  w.base=y;w.base_target_id='custom';bind();save()
+  changeBase('custom',y)
  }catch(e){failure(e)}
  $('reference').value=''
 }
@@ -264,6 +276,10 @@ function slider(parent,obj,key,label,min,max){
  })
  show();parent.append(line)
 }
+$('zeroTone').onclick=()=>{
+ d.sliders.tilt=0;d.sliders.bass=0;d.local_offsets.bass=0
+ render();save()
+}
 $('precision').onchange=()=>{s.precision_tier=$('precision').value;save()}
 function render(){
  polish()
@@ -390,6 +406,6 @@ $('enlarge').onclick=()=>{
 new ResizeObserver(draw).observe(canvas)
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>notice('Sokongan luar talian belum tersedia.'))
 try{
- w=await open();w.target_versions??=[];w.active_target_version??=null;await persist(w);$('work').hidden=false;bind();tab(false)
+ w=await open();upgradeEmptyDemo(w);w.target_versions??=[];w.active_target_version??=null;await persist(w);$('work').hidden=false;bind();tab(false)
  notice('Data disimpan pada peranti ini.')
 }catch(e){failure(e)}

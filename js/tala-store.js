@@ -1,3 +1,4 @@
+import {reference} from './tala-reference.js'
 import {validGrid} from './tala-export.js'
 import {axes,grid,initial,pair} from './tala-core.js'
 export function device(name,fr_curve,rig,demo=false){
@@ -6,15 +7,34 @@ export function device(name,fr_curve,rig,demo=false){
   draft:{sliders:{...initial},local_offsets:{},quiz_matches:[],bradley_terry_scores:{}}}
 }
 export function fresh(rig='iec_711_clone'){
- // Illustrative shapes only. No measured fixture or third-party target data.
+ // Only the three practice IEMs are synthetic.
  const bell=(f,c,w)=>Math.exp(-.5*(Math.log2(f/c)/w)**2)
- const base=grid.map(f=>(rig==='bk_5128'?9:11)*bell(f,3000,.8)-4*bell(f,14000,.6))
+ const {id,base}=reference(rig)
  const iems=['A','B','C'].map((name,i)=>device('DEMO · '+name,pair(grid.map((f,j)=>
    base[j]+[5,2,0][i]*bell(f,70,1.6)+[0,-3,3][i]*bell(f,2600,1)+[2,3,-2][i]*bell(f,7800,.4))),rig,true))
- return {schema_version:'3.0',rig_type:rig,base_target_id:'DEMO',base,iems,current:iems[0].id,
+ return {schema_version:'3.0',rig_type:rig,base_target_id:id,base,iems,current:iems[0].id,
   settings:{normalization_mode:'range_4oct',normalization_center_hz:1000,precision_tier:'normal',
-   max_gain_db:6,default_tilt_db_oct:-.8,huber_delta_db:1.5,smoothing_mode:'variable',sample_rate_pref:48000,sweep_max_dbfs:-6},
+   max_gain_db:6,default_tilt_db_oct:0,huber_delta_db:1.5,smoothing_mode:'variable',sample_rate_pref:48000,sweep_max_dbfs:-6},
   target_versions:[],active_target_version:null,personal_resonance_candidates:[]}
+}
+// Do not rebase a quiz, saved take, or user-adjusted draft on startup.
+function untouched(i){
+ const d=i.draft
+ return !i.sessions.length&&!d.question&&!d.quiz_matches.length&&!d.manual&&!d.sweep_peaks?.length&&
+  !d.checked?.length&&!Object.values(d.context||{}).some(Boolean)&&!Object.values(d.local_offsets).some(Boolean)&&
+  Object.entries(d.sliders).every(([key,value])=>value===(key==='tilt'?-.8:0))
+}
+export function switchReference(w,id,base){
+ const legacy=w.settings.default_tilt_db_oct===-.8
+ w.base_target_id=id;w.base=base
+ w.settings.default_tilt_db_oct=0
+ if(legacy)for(const i of w.iems)if(untouched(i))i.draft.sliders.tilt=0
+}
+export function upgradeEmptyDemo(w){
+ if(w.base_target_id==='DEMO'&&w.settings.default_tilt_db_oct===-.8&&!w.target_versions?.length&&w.iems.every(untouched)){
+  const ref=reference(w.rig_type)
+  switchReference(w,ref.id,ref.base)
+ }
 }
 const curve=a=>Array.isArray(a)&&a.length===grid.length&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<1000)
 function validQuiz(d){

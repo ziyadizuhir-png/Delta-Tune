@@ -7,7 +7,7 @@ export const axes=[
  ['vocal','Suara dekat',-5,5],
  ['treble','Kecerahan',-6,6]
 ]
-export const initial={tilt:-.8,bass:0,warmth:0,vocal:0,treble:0}
+export const initial={tilt:0,bass:0,warmth:0,vocal:0,treble:0}
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 export function parse(text){
  const data=new Map()

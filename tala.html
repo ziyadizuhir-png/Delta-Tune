@@ -137,6 +137,7 @@
 <div class="card">
 <label>Jenis alat ukur<select id="rig"><option value="iec_711_clone">711 · JM-1 Delta</option><option value="bk_5128">5128 · JM-1</option></select></label>
 <p id="base"></p>
+<button id="builtin" hidden></button>
 <label class="file">Pilih lengkung rujukan sendiri<input id="reference" type="file" accept=".csv,.txt"></label>
 <details><summary>Padankan aras antara IEM</summary>
 <button id="mode"></button>
@@ -187,6 +188,7 @@
 <label>Nota<input id="note" maxlength="300"></label></details>
 <button id="polish" hidden></button>
 <select aria-label="Langkah" id="precision"><option value="coarse">Kasar · 2 dB</option><option value="normal">Biasa · 0.5 dB</option><option value="fine">Halus · 0.1 dB</option></select>
+<p id="relative"></p><button id="zeroTone">Sifarkan imbangan dan bas tambahan</button>
 <div id="sliders"></div>
 <details><summary>Pelarasan halus untuk IEM ini</summary><div id="local"></div></details>
 </div>
