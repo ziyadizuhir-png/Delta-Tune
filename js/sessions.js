@@ -33,11 +33,38 @@ function normalizeSession(s) {
   out.testEngine = typeof out.testEngine === 'string' ? out.testEngine : 'legacy-v4.7';
   return out;
 }
+let unreadableStorage=false, pendingRaw=null;
+function preserveRaw(){
+  if(pendingRaw===null)return;
+  const raw=pendingRaw, base=STORAGE_KEY+'_recovery';
+  let key=base;
+  for(let n=1;;n++){
+    const previous=localStorage.getItem(key);
+    if(previous===raw)break;
+    if(previous===null){localStorage.setItem(key,raw);break}
+    key=base+'_'+n;
+  }
+  pendingRaw=null;
+  $('recoveryMessage').textContent='Sebahagian data sesi tidak dapat dibaca. Salinan asal disimpan pada peranti.';
+}
 function loadSessions() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    state.sessions = Array.isArray(parsed) ? parsed.filter(validSession).map(normalizeSession) : [];
-  } catch (e) { state.sessions = []; }
+  let raw=null,parsed=null;
+  unreadableStorage=false;pendingRaw=null;state.sessions=[];
+  const alert=$('recoveryAlert');
+  alert.hidden=true;
+  try {raw=localStorage.getItem(STORAGE_KEY)}catch {unreadableStorage=true}
+  try {parsed=JSON.parse(raw??'[]')}catch {}
+  if(Array.isArray(parsed))for(const item of parsed){
+    try {if(validSession(item))state.sessions.push(normalizeSession(item))}catch {}
+  }
+  if(unreadableStorage||!Array.isArray(parsed)||parsed.length!==state.sessions.length){
+    alert.hidden=false;
+    $('rawDownload').hidden=unreadableStorage;
+    $('rawDownload').onclick=()=>downloadBlob(raw,'DeltaTune_Recovery.txt','text/plain');
+    $('recoveryMessage').textContent='Data asal dilindungi. Simpanan dijeda sehingga salinan boleh dibuat.';
+    pendingRaw=raw;
+    try {preserveRaw()}catch {}
+  }
   const first=state.sessions[0];
   state.compareMode=initialCompareMode(first);
   state.pendingDraft=isDraft(first)?first.id:null;
@@ -48,6 +75,8 @@ function loadSessions() {
 function persistSessions() {
   invalidatePeqCache();
   try {
+    if(unreadableStorage)throw Error("Reload storage first");
+    preserveRaw();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.sessions));
     state.storageDirty=false;
   } catch {
