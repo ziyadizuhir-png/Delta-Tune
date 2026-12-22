@@ -36,7 +36,7 @@ function reviewSession(){
  if(state.detailAccepted && state.fineTested.length && state.source==='file'&&weakBand(5))flags.push('Treble perlu disemak');
  if(state.finalVote==='unknown')flags.push('EQ akhir belum disahkan');
  if(!state.finalVote)flags.push('Sesi tamat awal');
- if(!state.refining&&state.bandTrialCounts.some(n=>n<2))flags.push('Liputan belum lengkap');
+ if(!state.refining&&state.bandTrialCounts.slice(state.hybrid?2:0).some(n=>n<2))flags.push('Liputan belum lengkap');
  if(n && decisive<=evidence.length*.25)flags.push('Terlalu banyak jawapan setara untuk membezakan pilihan');
  if(a+b>=6 && Math.max(a,b)/(a+b)>=.9)flags.push('Pilihan berat sebelah A atau B');
  if(!state.refining && valid.length<2)flags.push('Semakan ulangan terhad');
@@ -49,8 +49,10 @@ function reviewSession(){
 }
 function calcConfidenceScore(counts=state.bandTrialCounts){
  if(!state.posteriorStats?.length)return null;
- const {avg,max}=getPosteriorSummary(),d=reviewSession();
- const coverage=counts.filter(n=>n>=2).length/NB;
+ const stats=state.posteriorStats.slice(state.hybrid?2:0);
+ const avg=stats.reduce((v,x)=>v+x.sd,0)/stats.length,max=Math.max(...stats.map(x=>x.sd)),d=reviewSession();
+ if(state.hybrid)counts=counts.slice(2);
+ const coverage=counts.filter(n=>n>=2).length/counts.length;
  const estimate=100*(.65*Math.max(0,1-avg/3)+.35*coverage);
  // Heuristic evidence score, independent of the final preference and UI wording.
  // Reversing a preference outright is stronger evidence than choosing a tie.
@@ -82,6 +84,7 @@ function recoveryBand(s){
  return s.bandTrialCounts.findIndex(v=>v<2);
 }
 function outputGains(){
+ if(state.hybrid&&state.mix)return [...state.mix.gains];
  // Keep the raw posterior for subsequent inference. Only shrink playback/export.
  return state.deltas.map((v,i)=>{
    if(state.detailOnly||(state.focusBand!=null&&state.focusBand!==i))return v;

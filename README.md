@@ -1,6 +1,16 @@
-# DeltaTune v6 Beta 1
+# DeltaTune v6 Beta 2
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
+
+## Baharu dalam v6 Beta 2
+
+Auto-Clip menggunakan Web Worker dan WebAssembly apabila tersedia. Mod Slider A/B ialah pilihan manual. Pembelajaran merentas IEM belum disertakan.
+
+### Slider A/B
+
+Aktifkan **Slider A/B** di Sedia. Selepas ujian empat jalur, laras tilt, bass dan sub-bass sambil mendengar. Ketik peratus untuk kembali ke 50/50. Peratus menunjukkan kedudukan antara dua tetapan EQ. Bass dan sub-bass masing-masing meliputi −6 hingga +6 dB sebelum kesan tilt. Jumlah gain setiap jalur dihadkan kepada ±9 dB.
+
+Bandingkan hasil dengan bunyi asal secara buta. Skor ujian meliputi pilihan automatik. Tetapan manual disimpan bersama sesi dan boleh dilaras melalui graf. Mod ini tiada ujian susulan automatik.
 
 ## Baharu dalam v6 Beta 1
 

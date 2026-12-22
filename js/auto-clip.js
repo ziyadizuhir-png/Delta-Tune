@@ -500,6 +500,7 @@ function buildAnalyticSourceSpecs() {
 function currentSpecWeights() {
   if (state.source === 'file') {
     if (state.autoClip && state.clipSpec) {
+      if(state.step===2&&state.phase==="mix"&&state.currentTrial.clipBand>=0)return state.clipSpec.band[state.currentTrial.clipBand]||state.songSpecWeights;
       if (state.step === 1 && state.previewBandIdx !== null) return state.clipSpec.band[state.previewBandIdx] || state.songSpecWeights;
       if (state.step === 2 && state.phase === 'macro' && state.currentTrial && state.currentTrial.macroIdx === 1) return state.clipSpec.band[1] || state.songSpecWeights;
       if (state.step === 2 && (['band','catch','control','detail','detailCheck'].includes(state.phase)||(state.cross&&state.currentTrial?.bandIdx>=0)) && state.currentTrial) return state.clipSpec.band[state.currentTrial.bandIdx] || state.songSpecWeights;
@@ -621,6 +622,10 @@ function baseClip() {
   if (!state.customBuffer) return null;
   if (state.step === 1 && state.previewBandIdx !== null && state.bandClips && state.bandClips[state.previewBandIdx]) {
     const c = state.bandClips[state.previewBandIdx]; return { key:ck(c), start:c.start, end:c.end };
+  }
+  if(state.step===2&&state.phase==='mix'&&state.autoClip&&state.bandClips){
+    const c=state.bandClips[state.currentTrial.clipBand];
+    if(c)return {key:ck(c),start:c.start,end:c.end};
   }
   if (!state.autoClip || !state.bandClips) return { key:'full', start:0, end:state.customBuffer.duration };
   if (state.step === 2 && state.phase === 'macro' && state.currentTrial && state.currentTrial.macroIdx === 1 && state.bandClips[1]) {
