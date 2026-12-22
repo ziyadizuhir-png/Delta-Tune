@@ -6,6 +6,10 @@ function updateRoundUI() {
   const pct = state.phase==='validate'?99:Math.min(98, Math.round(100 * budgetPart));
   $('testProgressBar').style.width = pct + '%'; $('progressWrap').setAttribute('aria-valuenow', pct);
   $('undoRoundBtn').disabled = state.history.length === 0;
+  const mixing=state.phase==='mix'&&!state.cross;
+  arena.classList.toggle('mixing',mixing);
+  $('mixPanel').hidden=!mixing;
+  if(mixing){renderMix();return}
   const r = state.currentTrial, badge = $('bandHintBadge');
   const final=r?.phase==='validate'||!!state.cross;
   $('finishEarlyBtn').textContent=state.cross?'Keluar':'Tamat awal';

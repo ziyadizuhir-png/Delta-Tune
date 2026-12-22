@@ -31,7 +31,7 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { return state.hybrid?22: !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
 
@@ -76,6 +76,7 @@ function detailQueue(session=null){
 }
 function afterBands(){
  if(!shouldFinishBlind())return 'band';
+ if(state.hybrid)return 'mix';
  return 'validate';
 }
 function detailRound(){
@@ -112,7 +113,7 @@ function proceedBand(){
  }
  const n=state.indivTrials;
  if(!state.refining && (n===state.controlAt||n===state.secondControl)){state.phase='control';return prepareRound()}
- if(!state.refining && (n===7||n===12)){
+ if(!state.refining && (state.hybrid?(n===5||n===8):(n===7||n===12))){
    const src=nextCheck();
    if(src){state.catchTrialState.sourceTrial=src;state.phase='catch';return prepareRound()}
  }
@@ -122,7 +123,7 @@ function proceedBand(){
 function resetPass(){
   state.gapUntil7=0;
   if(state.autoSwitch)stopAutoSwitch();
-  state.passOrder=state.guided!==false && !state.autoSwitch?(isSensitivityTrial()?['A','B','C']:['A','B']):[];
+  state.passOrder=state.phase!=='mix'&&state.guided!==false && !state.autoSwitch?(isSensitivityTrial()?['A','B','C']:['A','B']):[];
 }
 function playPass(){
  if(!state.passOrder?.length || state.autoSwitch || !state.isPlaying || document.hidden)return;
@@ -352,6 +353,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   if(state.source==='file' && state.analyzing){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}
   if(state.step===3 && state.probe.playing)stopProbe();
   if(state.isPlaying)stopAudio();
+  state.hybrid=!extra&&$('manualMix').checked;
+  state.mix=null;
   state.runHz=extra?sessionBands(priorSession)[0].freq:60;
   state.recovering=!!(focus&&isDraft(priorSession));
   state.focusBand=focus?mode:null;state.detailOnly=detail;
@@ -365,7 +368,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
     state.fitNote=$('fitNote')?.value.trim()||'';state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
     state.deltas = zeros(); state.history = [];
     state.refining = false; state.lastSavedSessionId = null;
-    state.phase = 'macro'; state.macroIdx = 0;
+    state.phase = state.hybrid?'band':'macro'; state.macroIdx = 0;
+    if(state.hybrid){state.controlAt=3;state.secondControl=7}
   } else {
     state.refining = true; state.history = [];
     state.phase = 'band'; state.macroIdx = 3;
@@ -478,8 +482,8 @@ function bandUtility(i){
 function chooseNextBand() {
   if(state.focusBand!=null)return state.focusBand;
   const counts=state.bandTrialCounts;
-  const eligible=counts.map((_,i)=>i).filter(i=>state.omitted8[i]<2);
-  if(!state.refining&&state.indivTrials>=12){
+  const eligible=counts.map((_,i)=>i).filter(i=>(!state.hybrid||i>=2)&&state.omitted8[i]<2);
+  if(!state.refining&&state.indivTrials>=(state.hybrid?8:12)){
     while(state.extraBands.length){const i=state.extraBands.shift();if(eligible.includes(i))return i}
   }
   const under=eligible.filter(i=>counts[i]<2);
@@ -506,7 +510,7 @@ function setPairForBand(bandIdx,retry=null) {
 // A skip supplies no preference. Reserve one more band slot, never a second retry.
 function planRetry(r){
   const band=r.bandIdx;
-  if(state.refining||state.indivTrials>=16||state.omitted8[band]>=2)return;
+  if(state.refining||state.indivTrials>=(state.hybrid?12:16)||state.omitted8[band]>=2)return;
   const weak=weakBand(band,r);
   const alternate=alternateExcerpt(r);
   const probe=!weak && state.sensitivityV5.length<4;
@@ -519,11 +523,15 @@ function prepareRound() {
   if(state.phase==='band'&&retry?.probe)state.phase='sensitivity';
   if (state.phase === 'band' && !state.posteriors.length) initPosteriors(false);
   let r;
-  if(state.phase==='detail')r=detailRound();
+  if(state.phase==='mix'){
+    const base=outputGains();
+    r={phase:'mix',bandIdx:-1,base,positions:[50,50,50],clipBand:-1};
+    state.profileA=[...base];state.profileB=[...base];
+  }else if(state.phase==='detail')r=detailRound();
   else if(state.phase==='detailCheck')r=checkDetail();
   else if(state.phase==='control'){
     state.profileA=[...state.deltas];state.profileB=[...state.deltas];
-    r={phase:'control',bandIdx:Math.floor(Math.random()*NB)};
+    r={phase:'control',bandIdx:state.hybrid?2+Math.floor(Math.random()*4):Math.floor(Math.random()*NB)};
   }else if(state.phase==='validate'){
     state.deltas=outputGains();
     const targetSide=Math.random()<.5?'A':'B';
@@ -565,7 +573,7 @@ function prepareRound() {
 }
 function snapshotBlindState() {
   return {
-    used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
+    mix:state.mix,used9:state.used9.map(x=>({...x})),overlap9:state.overlap9,bandAltIdx:[...state.bandAltIdx],
     enrich:{controls:[...state.controls],omitted8:[...state.omitted8],skips7:state.skips7,fine:[...state.fine],candidate:[...state.candidate],extraBands:[...state.extraBands],fineQueue:[...state.fineQueue],fineTested:[...state.fineTested],detailAccepted:state.detailAccepted,control:state.control,lapse6:state.lapse6},
     pendingRetry:state.pendingRetry,checks:[...state.checks],weakTrials:[...state.weakTrials],finalVote:state.finalVote,uncertain:state.uncertainV5,
     deltas:[...state.deltas], posteriors:state.posteriors.map(p => new Float64Array(p)), posteriorStats:state.posteriorStats.map(x => ({...x})),
@@ -580,7 +588,7 @@ function snapshotBlindState() {
   };
 }
 function restoreBlindState(x) {
-  state.used9=x.used9.map(v=>({...v}));state.overlap9=x.overlap9;
+  state.mix=x.mix;state.used9=x.used9.map(v=>({...v}));state.overlap9=x.overlap9;
   state.bandAltIdx=[...x.bandAltIdx];
   if(state.source==='file'&&state.bandClipAlts&&state.bandClips){
     state.bandAltIdx.forEach((index,i)=>{
@@ -644,7 +652,7 @@ function cancelObservation(pos){
   return true;
 }
 function submitChoice(choice) {
-  if (state.step !== 2 || !state.currentTrial) return;
+  if (state.step !== 2 || !state.currentTrial || state.phase==='mix') return;
   accumulateDwell();
   if(!canSubmitChoice()){showToast(state.volume>0?'Dengar semua pilihan secukupnya dahulu.':'Volum aplikasi dimatikan.', 'amber');return}
   if(!(isSensitivityTrial()?['A','B','C','SKIP']:['A','B','TIE','SKIP']).includes(choice))return;
@@ -743,6 +751,11 @@ function shouldFinishBlind(){
    return state.indivTrials>=4||state.omitted8[i]>=2||(counts[i]>=2&&state.posteriorStats[i].sd<=1);
  }
  if(state.pendingRetry)return false;
+ if(state.hybrid){
+   const live=[2,3,4,5].filter(i=>state.omitted8[i]<2);
+   return !live.length||state.indivTrials>=12||(state.indivTrials>=8&&!state.extraBands.length&&
+      live.every(i=>counts[i]>=2&&(weakBand(i)||state.posteriorStats[i].sd<=1.2)));
+ }
  if(state.omitted8.every(x=>x>=2))return true;
  if(state.refining)return (state.indivTrials>=6&&stats.avg<=.50)||state.indivTrials>=10;
  if(!state.refining && state.extraBands.length && state.indivTrials<16)return false;

@@ -539,6 +539,7 @@ function weightingStages(sr){
 }
 const trialLevels=new WeakMap();
 function matchExcerpt(fa,fb,sr){
+ if(state.step===2&&state.phase==='mix')return null;
  const r=state.currentTrial;
  if(isSensitivityTrial()){
    const cached=trialLevels.get(r);
@@ -679,6 +680,10 @@ function canSubmitChoice(){
     state.heardMsB>=ms&&(!isSensitivityTrial()||state.heardMsC>=ms);
 }
 function updateDwellUI() {
+  if(state.step===2&&state.phase==='mix'){
+    $('mixDone').disabled=!(state.volume>0&&state.heardMsA+state.heardMsB>=1500);
+    return;
+  }
   const a=state.heardMsA>=minimumListeningMs(),b=state.heardMsB>=minimumListeningMs(), c=!isSensitivityTrial()||state.heardMsC>=minimumListeningMs();
   for(const id of ['A','B','C']){
     const card=$('auditionCard'+id);
@@ -719,7 +724,7 @@ function setActiveSide(side, instant = false) {
   if(!instant && state.step===2 && state.passOrder?.length)return;
   state.activeSide = side;
   for(const id of ['A','B','C'])$('auditionCard'+id).setAttribute('aria-pressed',String(id===side));
-  const busSide=state.step===2&&(state.cross||state.currentTrial?.fit)?(side===state.currentTrial.targetSide?'A':'B'):isSensitivityTrial()?(side===state.currentTrial.odd?'B':'A'):side;
+  const busSide=state.step===2&&state.phase==='mix'?'A':state.step===2&&(state.cross||state.currentTrial?.fit)?(side===state.currentTrial.targetSide?'A':'B'):isSensitivityTrial()?(side===state.currentTrial.odd?'B':'A'):side;
   if (state.step === 2 && state.isPlaying) beginDwell();
   if (audioCtx) {
     const now = audioCtx.currentTime, tau = instant ? 0.005 : 0.008;

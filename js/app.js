@@ -18,6 +18,10 @@ function renderReview(){
  for(const session of chosen){
    const d=session.review;if(!d)continue;
    const c=session.confidence;
+   if(finiteArr(session.mix?.positions,3)){
+     reviewBox.append(uiElement('p','','Slider asal · '+session.mix.positions.map((x,i)=>['Tilt','Bass','Sub-bass'][i]+' '+(100-x)+'% A / '+x+'% B').join(' · ')));
+     info.lastChild.append(uiElement('p','','Skor merujuk kepada empat jalur automatik sahaja.'));
+   }
    if(session.testEngine==='guided-6b1'&&session.bandTrialCounts){
      const thin=BANDS.filter((b,i)=>session.bandTrialCounts[i]<2);
      if(thin.length)reviewBox.append(uiElement('p','','Pelarasan terhad · '+thin.map(b=>b.name).join(', ')));
