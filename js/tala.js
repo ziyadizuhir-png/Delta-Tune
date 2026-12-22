@@ -1,3 +1,5 @@
+import {setupSweep,cuts,candidates} from './tala-sweep.js'
+import {historyPanel} from './tala-history.js'
 import {axes,grid,normalize,align,parse,pair,macros,at,clamp,suggest,scores,check} from './tala-core.js'
 import {open,persist,valid,fresh,device} from './tala-store.js'
 import * as audio from './tala-audio.js'
@@ -17,8 +19,26 @@ function checkRig(file){
  const other=w.rig_type==='bk_5128'?/(^|[^0-9])711([^0-9]|$)/:/5128/
  if(other.test(file.name))throw Error('Nama fail menunjukkan alat ukur lain. Semak fail '+rigName()+'.')
 }
+const get=()=>({w,iem,d})
+const sweep=setupSweep(get,save,()=>tab(true),failure)
+const history=historyPanel(get,save,()=>{bind();tab(true)},failure)
+const fields=['eartip','source_dac','ear_state','reference_track','note']
+let bypass=false
+for(const key of fields)$(key).oninput=()=>{
+ d.context[key]=$(key).value
+ if(key==='eartip'){d.checked=[];bypass=false;polish();refresh()}
+ save()
+}
+function polish(){
+ $('polish').hidden=!cuts(d).length
+ $('polish').textContent=bypass?'Guna potongan puncak':'Dengar tanpa potongan'
+}
+$('polish').onclick=()=>{bypass=!bypass;polish();refresh()}
 function bind(){
  iem=w.iems.find(i=>i.id===w.current);d=iem.draft;s=w.settings
+ d.context??={};d.sweep_peaks??=[];d.branch_name??='utama'
+ for(const k of fields)$(k).value=d.context[k]||''
+ $('branchLabel').textContent='Catatan · '+d.branch_name
  baseline=align(iem,w.base,s,audio.rate())
  quiz=d.question||null;side=0;heard=new Set()
  zone=inspect=null
@@ -42,7 +62,9 @@ function bind(){
 }
 function tab(on){
  if(!iem)return
- stop();testing=on
+ clearTimeout(timeout);stop();sweep.stop();history.reset();testing=on;bypass=false
+ $('history').hidden=$('sweep').hidden=true
+ pressed($('historyTab'),false);pressed($('sweepTab'),false)
  $('gear').hidden=on
  $('test').hidden=$('saveBox').hidden=!on
  pressed($('home'),!on);pressed($('start'),on)
@@ -51,6 +73,16 @@ function tab(on){
  if(!on)bind()
  render();window.scrollTo(0,0)
 }
+function extra(id){
+ if(!iem)return
+ tab(false)
+ $('gear').hidden=$('plot').hidden=true
+ $(id).hidden=false;pressed($('home'),false);pressed($(id+'Tab'),true)
+ if(id==='history')history.open()
+ else sweep.open()
+}
+$('historyTab').onclick=()=>extra('history')
+$('sweepTab').onclick=()=>extra('sweep')
 $('home').onclick=()=>tab(false)
 $('start').onclick=()=>tab(true)
 $('rig').onchange=()=>{
@@ -114,7 +146,7 @@ $('restore').onchange=async()=>{
 $('verify').onclick=()=>$('checks').textContent=check()+' semakan lulus'
 
 function filters(v){
- return [...baseline,...macros(v,d.local_offsets),...(d.manual?[d.manual]:[])]
+ return [...baseline,...macros(v,d.local_offsets),...(d.manual?[d.manual]:[]),...(bypass?[]:cuts(d))]
 }
 function stop(){
  audio.stop();$('play').textContent='Main';pressed($('a'),false);pressed($('b'),false)
@@ -145,6 +177,7 @@ $('song').onchange=async()=>{
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
 window.addEventListener('pagehide',stop)
 function refresh(){
+ if(!$('history').hidden||!$('sweep').hidden)return
  pressed($('a'),side===0&&audio.playing())
  pressed($('b'),side===1&&audio.playing())
  if(audio.playing()){
@@ -221,6 +254,7 @@ function slider(parent,obj,key,label,min,max){
 }
 $('precision').onchange=()=>{s.precision_tier=$('precision').value;save()}
 function render(){
+ polish()
  $('sounds').open=!quiz
  $('soundTitle').textContent=quiz?$('kind').selectedOptions[0].textContent:'Sumber bunyi'
  $('quiz').hidden=!quiz
@@ -243,14 +277,19 @@ function render(){
 }
 $('save').onclick=async()=>{
  stop()
- const previous=iem.sessions.at(-1)
- const take={...structuredClone(d),session_id:crypto.randomUUID(),parent_session_id:previous?.session_id||null,
-  timestamp:new Date().toISOString(),branch_name:'utama',include_in_target:true,pinned:false,context:{},
-  sweep_peaks:[],settings:{...s},base_target_id:w.base_target_id,base:w.base.slice(),alignment:baseline}
+ const previous=iem.sessions.filter(t=>t.branch_name===d.branch_name).at(-1)
+ const take={...structuredClone(d),session_id:crypto.randomUUID(),parent_session_id:d.parent_session_id||previous?.session_id||null,
+  timestamp:new Date().toISOString(),include_in_target:d.branch_name===iem.active_branch,pinned:false,
+  settings:{...s},base_target_id:w.base_target_id,base:w.base.slice(),alignment:baseline}
+ const oldDraft=structuredClone(d)
+ const oldCandidates=w.personal_resonance_candidates
  iem.sessions.push(take)
- $('save').disabled=true
+ w.personal_resonance_candidates=candidates(w)
+ d.parent_session_id=take.session_id
+ d.checked=[];d.sweep_peaks=[]
+ $('save').disabled=true;document.body.inert=true
  try{await persist(w);notice('Ujian disimpan · '+iem.name);tab(false)}
- catch(e){failure(e)}finally{$('save').disabled=false}
+ catch(e){iem.sessions.pop();w.personal_resonance_candidates=oldCandidates;iem.draft=d=oldDraft;failure(e)}finally{document.body.inert=false;$('save').disabled=false}
 }
 
 const canvas=$('graph'),g=canvas.getContext('2d')
@@ -261,9 +300,11 @@ function draw(){
  canvas.width=width*r;canvas.height=height*r;g.scale(r,r)
  const raw=normalize(iem.fr_curve.raw_db,s)
  const bank=filters(d.sliders)
- const wet=normalize(grid.map((f,i)=>raw[i]+PEQEngine.evalFiltersDb(f,bank,audio.rate())),s)
+ const ears=['L','R'].map(side=>bank.filter(p=>!p.channel||p.channel==='both'||p.channel===side))
+ const wet=normalize(grid.map((f,i)=>raw[i]+ears.reduce((sum,list)=>sum+PEQEngine.evalFiltersDb(f,list,audio.rate())/2,0)),s)
  const max=Math.ceil(Math.max(10,...raw.map(Math.abs),...wet.map(Math.abs))/5)*5
  const x=f=>width*Math.log(f/20)/Math.log(1000),y=db=>10+(height-40)*(.5-db/(2*max))
+ g.fillStyle='#69492845';g.fillRect(x(4000),0,width-x(4000),height-24)
  g.font='12px system-ui'
  for(const f of [20,100,1000,10000,20000]){
   g.fillStyle='#2e4750';g.fillRect(x(f),0,1,height-24)

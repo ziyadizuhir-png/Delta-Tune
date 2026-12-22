@@ -6,6 +6,7 @@ export function unlock(){
  ctx??=new (window.AudioContext||window.webkitAudioContext)()
  if(ctx.state!=='running')return ctx.resume()
 }
+export const context=()=>ctx
 export const rate=()=>ctx?.sampleRate||48000
 export const playing=()=>!!source
 
@@ -95,21 +96,34 @@ function chain(filters){
   return n
  })
  const spec=source.buffer===buffer?measured:source.buffer===loops.get('pink')?grid.map(()=>1):null
- return {nodes,...levels(db,rate(),spec)}
+ return {nodes,db,spec}
 }
 export function listen(options,side,zone){
  if(!source)return
- const paths=options.map(chain),chosen=paths[side]
+ const paths=options.map(filters=>{
+  const ears=['L','R'].map(ear=>chain(filters.filter(f=>!f.channel||f.channel==='both'||f.channel===ear)))
+  const [l,r]=ears
+  const avg=l.db.map((v,i)=>10*Math.log10((10**(v/10)+10**(r.db[i]/10))/2))
+  return {ears,delta:levels(avg,rate(),l.spec).delta,pre:-Math.max(0,...l.db,...r.db)-.5}
+ }),chosen=paths[side]
  const common=Math.min(...paths.map(p=>p.pre+p.delta),0)
  const pre=Math.min(chosen.pre,common-chosen.delta)
  if(!Number.isFinite(pre)){stop();throw Error('Semak ukuran bunyi.')}
  retire()
  const input=ctx.createGain(),gain=ctx.createGain()
  gain.gain.value=0
+ input.channelCountMode='explicit';input.channelCount=2
  source.connect(input)
  const gates=zone?chain([{type:'highpass',freq:zone[0]},{type:'lowpass',freq:zone[1]}]).nodes:[]
- let last=input
- for(const n of [...chosen.nodes,...gates])last=last.connect(n)
+ const splitter=ctx.createChannelSplitter(2),merger=ctx.createChannelMerger(2)
+ input.connect(splitter)
+ chosen.ears.forEach(({nodes},i)=>{
+  const entry=ctx.createGain()
+  splitter.connect(entry,i)
+  nodes.reduce((node,filter)=>node.connect(filter),entry).connect(merger,0,i)
+ })
+ let last=merger
+ for(const n of gates)last=last.connect(n)
  last.connect(gain).connect(ctx.destination)
  gain.gain.setTargetAtTime(.25*10**(pre/20),ctx.currentTime,.008)
  route={input,gain,src:source}

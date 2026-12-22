@@ -157,3 +157,11 @@ Jalankan `python tests/listeners.py` dengan Playwright Chromium. Setiap senario 
 4. Data Tala dalam IndexedDB berasingan daripada sesi DeltaTune. Fail audio tidak disimpan. Tunggu mesej pilihan disimpan sebelum menutup tab. Pulihkan sandaran Tala pada skrin IEM. Gunakan DeltaTune asal untuk sandaran lama.
 
 Fasa ini menyimpan ujian mengikut IEM. Graf hijau menganggarkan hasil penapis pada IEM semasa. Ia belum menjadi sasaran gabungan tiga IEM. Kuiz belum ditentukur pada pendengar sebenar.
+
+## Tala Target · Fasa 2
+
+- **Ujian** — Buka Catatan dan masukkan jenis getah telinga sebelum menanda puncak. Tukar jenis getah untuk menyahaktifkan potongan yang tidak sepadan.
+- **Sweep** — Rendahkan aras telefon dahulu. Pilih dua belah, kiri atau kanan. Sapu bermula pada 500 Hz. Ketik **Ada puncak!** untuk mengulang kawasan itu. Tandakan Mula, Puncak dan Tamat dari rendah ke tinggi. Dengar tiga nada pada A dan B sebelum memilih potongan. Kembali ke Ujian untuk membandingkan muzik dengan dan tanpa potongan. Aras digital tidak mengukur aras bunyi di telinga.
+- **Sejarah** — Selepas menyimpan, tanda puncak kekal dalam rekod asal. Uji semula pada hari lain untuk menilai konsistensi. Pilih Cabang baharu pada mana-mana rekod atau sambung daripada hujung cabang. Pelarasan dan jawapan kuiz disalin. Puncak perlu ditanda semula. Tekan Tiada puncak jika saluran itu telah disemak.
+- **Banding** — Pilih dua rekod IEM yang sama dalam Sejarah. Graf menunjukkan purata respons penapis kiri dan kanan dalam dB. Main balik menggunakan kedua-dua saluran secara berasingan. Ujian ABX mengira kebarangkalian mendapat sekurang-kurangnya skor tersebut melalui tekaan rawak. Keputusannya tidak melatih model.
+- Tanda berulang dalam jarak 1/6 oktaf digunakan untuk semakan. Calon kepekaan memerlukan tiga IEM sebenar dengan saluran yang sama. Ini hanya petunjuk dan tidak dimasukkan ke dalam sasaran peribadi.

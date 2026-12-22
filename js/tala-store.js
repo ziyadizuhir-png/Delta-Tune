@@ -26,6 +26,18 @@ function validQuiz(d){
   &&d.quiz_matches.every(m=>question(m)&&['a','b','same'].includes(m.winner))
   &&(!d.question||(question(d.question)&&profile(d.start)&&d.quiz_matches.length<10))
 }
+function safeTake(t){
+ const filter=f=>['lowshelf','highshelf','peaking'].includes(f?.type)&&Number.isFinite(f.freq)&&f.freq>=10&&f.freq<=20000
+  &&Number.isFinite(f.gain)&&Math.abs(f.gain)<=12&&Number.isFinite(f.q)&&f.q>0&&f.q<=100
+ return validQuiz(t)&&t.local_offsets&&Object.values(t.local_offsets).every(x=>Number.isFinite(x)&&Math.abs(x)<=2)
+  &&(!t.manual||filter(t.manual))&&(!t.alignment||(Array.isArray(t.alignment)&&t.alignment.length<=10&&t.alignment.every(filter)))
+  &&(!t.checked||(Array.isArray(t.checked)&&t.checked.every(x=>['both','L','R'].includes(x))))
+  &&(!t.context||Object.values(t.context).every(x=>typeof x==='string'))
+  &&(t.sweep_peaks===undefined||Array.isArray(t.sweep_peaks)&&t.sweep_peaks.every(p=>
+    ['L','R','both'].includes(p.channel)&&typeof p.eartip==='string'&&Number.isFinite(p.fc_hz)
+    &&20<=p.f1_hz&&p.f1_hz<p.fc_hz&&p.fc_hz<p.f2_hz&&p.f2_hz<=20000
+    &&Number.isFinite(p.q)&&p.q>0&&p.q<=100&&Number.isFinite(p.gain_db)&&p.gain_db>=-6&&p.gain_db<=0))
+}
 export function valid(w){
  return w?.schema_version==='3.0'&&['iec_711_clone','bk_5128'].includes(w.rig_type)&&curve(w.base)
   &&['range_4oct','point'].includes(w.settings?.normalization_mode)&&[630,1000].includes(w.settings.normalization_center_hz)
@@ -34,7 +46,7 @@ export function valid(w){
   &&w.iems.every(i=>i.source_rig===w.rig_type&&typeof i.name==='string'&&curve(i.fr_curve?.raw_db)
    &&[i.fr_curve.left_db,i.fr_curve.right_db].every(c=>c==null||curve(c))
    &&i.fr_curve.freqs?.every((x,j)=>x===grid[j])&&i.fr_curve.freqs.length===grid.length
-   &&Array.isArray(i.sessions)&&i.sessions.every(validQuiz)&&validQuiz(i.draft)
+   &&Array.isArray(i.sessions)&&i.sessions.every(t=>safeTake(t)&&Array.isArray(t.alignment)&&Array.isArray(t.sweep_peaks))&&safeTake(i.draft)
    &&axes.every(([key,,lo,hi])=>{
     const v=i.draft.sliders?.[key],o=i.draft.local_offsets?.[key]??0
     return Number.isFinite(v)&&v>=lo&&v<=hi&&Number.isFinite(o)&&Math.abs(o)<=2

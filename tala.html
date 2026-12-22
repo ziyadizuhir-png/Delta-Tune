@@ -12,6 +12,62 @@
 <p id="notice" role="status">Membuka ruang kerja…</p>
 <button hidden id="ios">Bunyi dah aktif. Kalau senyap, semak suis silent/bisu di tepi telefon. ×</button>
 <div id="work" hidden>
+<section hidden id="history">
+<small id="historyName"></small>
+<h1>Jejak pilihan</h1>
+<p>Pilih dua ujian IEM yang sama. Sumber bunyi ikut tab Ujian.</p>
+<div class="card" id="compare">
+<label>A<select id="takeA"></select></label>
+<label>B<select id="takeB"></select></label>
+<canvas id="difference" aria-label="Perbandingan dua ujian"></canvas>
+<output id="diffText"></output>
+<p id="legend">Kelabu · A　Hijau · B</p>
+<div class="row"><button id="refA">A</button><button id="refB">B</button><button id="unknown" hidden>X</button><button id="silence">Jeda</button></div>
+<button id="blind">Sembunyi identiti</button>
+<details id="abxPanel"><summary>Uji beza bunyi · ABX</summary>
+<p>Dengar A, B dan X. Teka X sama dengan yang mana. Keputusan tidak mengubah pilihan kamu.</p>
+<label>Bilangan pusingan<input id="rounds" type="number" min="6" max="20" value="10"></label>
+<button id="challenge">Mula ABX</button>
+<div hidden id="answers"><div class="row"><button id="guessA">X ialah A</button><button id="guessB">X ialah B</button></div></div>
+<output id="result" aria-live="polite"></output></details>
+</div>
+<div id="timeline"></div>
+<dialog id="forkSheet"><form method="dialog"><h2>Cabang baharu</h2>
+<p id="origin"></p><label>Nama cabang<input required maxlength="60" id="branchName"></label>
+<p>Simpan pelarasan semasa dahulu jika perlu. Cabang ini akan menggantikan draf semasa sahaja.</p>
+<button class="go" value="fork">Buka dalam Ujian</button><button formnovalidate value="cancel">Batal</button></form></dialog>
+</section>
+<section hidden id="sweep">
+<small id="sweepName"></small>
+<h1>Cari nada tajam</h1>
+<div class="card" id="safety">
+<p>Had digital (dBFS) bukan jaminan aras bunyi (dB SPL) selamat kerana kuasa amp dan sensitiviti IEM berbeza. Mula dari volume telefon rendah. Berhenti jika tidak selesa.</p>
+<button id="ready">Saya sudah rendahkan bunyi</button></div>
+<fieldset disabled id="toneControls">
+<div class="row" id="ears"><button value="both">Dua belah</button><button value="L">Kiri</button><button value="R">Kanan</button></div>
+<div class="card">
+<output id="hz"></output>
+<input type="range" aria-label="Frekuensi" id="pitch" min="0" max="1" step="any">
+<div class="row"><button id="lower">−</button><button id="tone">Nada</button><button id="scan">Sapu</button><button id="higher">+</button></div>
+<div class="row"><button id="focus">Ada puncak!</button><button id="quiet">Henti</button></div>
+<p id="caution">Atas 4 kHz, kedalaman pemasangan boleh mengubah bunyi. Semak semula sebelum memotong.</p>
+<label>Aras <output id="db"></output><input type="range" id="volume" min="-60" max="-6" value="-20" step=".1"></label>
+<div class="row"><button id="down">Lebih perlahan</button><button id="up">Lebih kuat</button></div>
+<select id="wave" aria-label="Jenis nada"><option value="sine">Nada tulen</option><option value="alternate">Selang dengan nada berdekatan</option><option value="noise">Hingar sempit</option></select>
+<button id="expand">Luaskan ke 20 Hz – 20 kHz</button></div>
+<p>Tanda tiga titik mengikut urutan dari rendah ke tinggi. Uji kiri dan kanan berasingan jika puncaknya berbeza.</p>
+<div class="row" id="marks"><button>Mula</button><button>Puncak</button><button>Tamat</button></div>
+<button id="resetMarks">Padam tanda</button>
+<button id="noneFound">Tiada puncak pada saluran ini</button>
+<div class="card" id="bracket" hidden>
+<p id="cutInfo"></p>
+<div class="row"><button id="less">Dengar A</button><button id="more">Dengar B</button></div>
+<div class="row"><button id="chooseLess">Pilih A</button><button id="chooseMore">Pilih B</button></div>
+<button id="acceptCut">Guna potongan</button></div>
+</fieldset>
+<div id="cuts"></div>
+<button id="musicCheck">Semak dengan muzik di Ujian</button>
+</section>
 <section id="gear">
 <small>01　/　PERMULAAN</small>
 <h1>Kenali bunyi pilihan kamu.</h1>
@@ -60,6 +116,13 @@
 <button id="cancel">Kembali ke pelaras</button>
 </div></div>
 <div id="tune">
+<details class="card"><summary id="branchLabel">Catatan ujian</summary>
+<label>Getah telinga<input id="eartip" maxlength="80"></label>
+<label>Telefon atau sumber bunyi<input id="source_dac" maxlength="80"></label>
+<label>Keadaan telinga<input id="ear_state" maxlength="80"></label>
+<label>Lagu rujukan<input id="reference_track" maxlength="120"></label>
+<label>Nota<input id="note" maxlength="300"></label></details>
+<button id="polish" hidden></button>
 <select aria-label="Langkah" id="precision"><option value="coarse">Kasar · 2 dB</option><option value="normal">Biasa · 0.5 dB</option><option value="fine">Halus · 0.1 dB</option></select>
 <div id="sliders"></div>
 <details><summary>Pelarasan halus untuk IEM ini</summary><div id="local"></div></details>
@@ -69,6 +132,7 @@
 <div class="row"><b id="caption">Bunyi asal dan hasil anggaran</b><button id="enlarge">Besarkan graf</button></div>
 <canvas id="graph" aria-label="Graf bunyi 20 Hz hingga 20 kHz"></canvas>
 <output id="read">Ketik graf untuk lihat nilai.</output>
+<p>Jingga · atas 4 kHz. Semak semula dengan pemasangan yang sama.</p>
 <div id="tools">
 <p>Tekan lama dan seret untuk dengar satu zon.</p>
 <button hidden id="clear">Dengar semua</button>
@@ -79,7 +143,7 @@
 <p>Anggaran K-weighted + IEC 60268-1. Nilai di luar 125–8000 Hz dikekalkan pada nilai tepi. Lagu sendiri menggunakan sampel spektrum lagu. Padanan awal menggunakan enam jalur luas, bukan ukuran telinga.</p></details></div>
 </div>
 </main>
-<nav><button id="home">01 IEM</button><button id="start">02 Ujian</button></nav>
+<nav><button id="home">01 IEM</button><button id="start">02 Ujian</button><button id="sweepTab">03 Sweep</button><button id="historyTab">04 Sejarah</button></nav>
 <script src="js/dsp.js"></script>
 <script type="module" src="js/tala.js"></script>
 </body></html>
