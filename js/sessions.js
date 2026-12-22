@@ -64,8 +64,8 @@ function updateHeaderSessionsBadge() { $('headerSessionsCount').textContent = st
 function getSessionCurveAt(s, freq, intensity = 1, sr = 48000) {
   const useDirect = sr !== 48000 && Array.isArray(s.deltas) && s.deltas.length === NB;
   const d = (useDirect
-    ? PEQEngine.evalBandsDb(freq, s.deltas, sr)+fineAt(freq,s.fine,sr)
-    : (s.deltaCurve ? PEQEngine.evalGridAt(s.deltaCurve, freq) : PEQEngine.evalBandsDb(freq, s.deltas || zeros(), sr)+fineAt(freq,s.fine,sr))) * intensity;
+    ? PEQEngine.evalBandsDb(freq, s.deltas, sr,sessionBands(s))+fineAt(freq,s.fine,sr)
+    : (s.deltaCurve ? PEQEngine.evalGridAt(s.deltaCurve, freq) : PEQEngine.evalBandsDb(freq, s.deltas || zeros(), sr,sessionBands(s))+fineAt(freq,s.fine,sr))) * intensity;
   return (state.combineMode === 'target' && s.frCurve) ? PEQEngine.evalGridAt(s.frCurve, freq) + d : d;
 }
 const getSelectedSessions = () => state.sessions.filter(s => state.selectedSessionIds.includes(s.id));
@@ -75,18 +75,19 @@ function getPersonalTargetSessions() {
   const sel=getSelectedSessions();
   if(state.combineMode==='target') {
     const fr=sel.filter(x=>Array.isArray(x.frCurve));
-    if(!fr.length) return sel;
+    if(!fr.length) return compatibleShelves(sel);
     // Never average known-different rigs. Use the newest selected FR rig group;
     // unknown legacy measurements remain isolated from declared 711/5128 groups.
     const anchor=fr[0].measurementRig || 'unknown';
     return knownRig(anchor) ? fr.filter(x=>x.measurementRig===anchor) : [fr[0]];
   }
-  return sel;
+  return compatibleShelves(sel);
 }
+function compatibleShelves(sel){return sel.filter(s=>sessionBands(s)===sessionBands(sel[0]))}
 function getApreSessionWeight(s, freq) {
   // Frequency-local uncertainty is interpolated across the six tested psychoacoustic bands.
   const stats = Array.isArray(s.posteriorStats) && s.posteriorStats.length === NB ? s.posteriorStats : null;
-  const bands = BANDS;
+  const bands = sessionBands(s);
   let sd = s.confidence && Number.isFinite(s.confidence.sd) ? s.confidence.sd : 1.25;
   if (stats) {
     if (freq <= bands[0].freq) sd = stats[0].sd;
@@ -99,7 +100,7 @@ function getApreSessionWeight(s, freq) {
   }
   if (!Number.isFinite(sd)) sd = 1.25;
   const quality = s.confidence && Number.isFinite(s.confidence.quality) ? Math.max(s.testEngine==='quick-precision-v6' ? .1:.5, Math.min(1, s.confidence.quality / 100)) : .75;
-  const catchFactor = ['review-v8','evidence-92','evidence-93','evidence-10','evidence-11'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
+  const catchFactor = ['review-v8','evidence-92','evidence-93','evidence-10','evidence-11','evidence-6b1'].includes(s.confidence?.method)?1:s.catchPassed === false ? .75 : (s.catchPassed === true ? 1 : .9);
   const weight=i=>1/(1+.6*Math.min(3,s.review?.weakBands?.[i]||0));
   let j=0;while(j<NB-2&&bands[j+1].freq<freq)j++;
   const blend=Math.max(0,Math.min(1,Math.log(freq/bands[j].freq)/Math.log(bands[j+1].freq/bands[j].freq)));
@@ -222,10 +223,9 @@ function getMultiIemEqAt(freq, includeNotches = true, sr = 48000) {
   return (target - base) + (includeNotches ? evalNotchesDb(freq, sr) : 0);
 }
 function getActiveCurveAt(freq, sr = 48000) {
-  const sel = getSelectedSessions();
   if(!hasMultiTargetIem())return PEQEngine.evalFiltersDb(freq,getActiveEqFilters(sr),sr)+evalNotchesDb(freq,sr);
-  const base = sel.length ? getPersonalTargetAt(freq, state.intensity, sr) : (PEQEngine.evalBandsDb(freq, state.deltas, sr)+fineAt(freq,state.fine,sr)) * state.intensity;
-  return base + (hasMultiTargetIem()?0:evalNotchesDb(freq, sr));
+  // Display only the remaining session cut. Keep the shared target and solver input unchanged.
+  return getPersonalTargetAt(freq,state.intensity,sr)+PEQEngine.evalFiltersDb(freq,targetPeaks(sr),sr);
 }
 
 // Always returns the user's averaged personal delta gains (never IEM-to-IEM correction)
@@ -253,7 +253,7 @@ function curveFingerprint(curve, name = '') {
   return `${n}:${name || ''}:${samples.join(',')}`;
 }
 function sessionFitFingerprint(s) {
-  return [s.id, (s.deltas || []).map(v => Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 'x').join(','),
+  return [s.id,s.subHz, (s.deltas || []).map(v => Number.isFinite(v) ? Math.round(v * 1000) / 1000 : 'x').join(','),
     curveFingerprint(s.frCurve, s.frName), curveFingerprint(s.deltaCurve),JSON.stringify([s.posteriorStats,s.confidence,s.catchPassed])].join('~');
 }
 function getMultiIemFit(sr = 48000) {
@@ -261,14 +261,15 @@ function getMultiIemFit(sr = 48000) {
   const targetIem = getSelectedTargetSession(); if (!targetIem) return null;
   const pts = getPersonalTargetSessions();
   const key = [
-    state.peqFitMode, sr, state.intensity.toFixed(3), targetIem.id,
+    state.peqFitMode, targetIem.measurementRig, sr, state.intensity.toFixed(3), targetIem.id,
     curveFingerprint(targetIem.frCurve, targetIem.frName),
     pts.map(sessionFitFingerprint).join('|')
   ].join('#');
   if (peqFitCache.key === key && peqFitCache.result) return peqFitCache.result;
   const result = PEQEngine.fitNonLinearPEQ(
     f => getPersonalTargetAt(f, state.intensity, sr) - PEQEngine.evalGridAt(targetIem.frCurve, f),
-    { mode: state.peqFitMode, sr }
+    { mode: state.peqFitMode, sr, bands:sessionBands(targetIem),
+      transfer5128:targetIem.measurementRig==='5128'&&pts.some(s=>s.id!==targetIem.id) }
   );
   peqFitCache = { key, result };
   return result;
@@ -283,7 +284,7 @@ function getActiveEqFilters(sr = 48000) {
   }
   const gains = getPersonalDeltaGains(state.intensity);
   const ext=combinedFine(state.intensity);
-  return [...BANDS.map((b,i)=>({type:b.type,freq:b.freq,gain:gains[i],q:b.q})),...DETAIL.map((b,i)=>({...b,gain:ext[i]})).filter(f=>f.gain!==0)];
+  return [...sessionBands(getPersonalTargetSessions()[0]).map((b,i)=>({type:b.type,freq:b.freq,gain:gains[i],q:b.q})),...DETAIL.map((b,i)=>({...b,gain:ext[i]})).filter(f=>f.gain!==0)];
 }
 
 const NORM_FREQS = Array.from({length:241}, (_,i) => 20 * Math.pow(1000, i / 240));

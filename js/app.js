@@ -6,7 +6,7 @@ function renderReview(){
  reviewBox.replaceChildren();reviewBox.hidden=!reports.length;if(!reports.length)return;
  const flags=[...new Set(reports.flatMap(x=>x.flags))];
  reviewBox.classList.toggle('warn',chosen.some(needsReview));
- const title=chosen.some(isDraft)?'Bukti tidak mencukupi · Draf':chosen.some(needsReview)?'Perlu semakan':flags.length?'Catatan sesi':reports.some(x=>x.refined)?'Semakan tambahan':'Semakan selesai';
+ const title=chosen.some(isDraft)?'Bukti tidak mencukupi · Draf':reports.some(d=>d.validation==='unknown')?'EQ belum disahkan':chosen.some(needsReview)?'Perlu semakan':flags.length?'Catatan sesi':reports.some(x=>x.refined)?'Semakan tambahan':'Semakan selesai';
  reviewBox.append(uiElement('strong','',title));
  if(reports.length===1){
    const d=reports[0],outcome=({stock:'Asal dipilih',target:'EQ dipilih',tie:'Setara',unknown:'Tak dapat bezakan'})[d.validation]||'Belum disahkan';
@@ -18,6 +18,10 @@ function renderReview(){
  for(const session of chosen){
    const d=session.review;if(!d)continue;
    const c=session.confidence;
+   if(session.testEngine==='guided-6b1'&&session.bandTrialCounts){
+     const thin=BANDS.filter((b,i)=>session.bandTrialCounts[i]<2);
+     if(thin.length)reviewBox.append(uiElement('p','','Pelarasan terhad · '+thin.map(b=>b.name).join(', ')));
+   }
    if(c)info.lastChild.append(uiElement('p','',session.name+' · Ketidakpastian anggaran '+c.sd.toFixed(2)+' dB'+(Number.isFinite(c.reliability)?' · Konsistensi '+c.reliability+'/100 · Kekuatan anggaran '+c.estimate+'/100':'')));
    const desc=d.detailCount?(d.detail?'Pelarasan treble dipilih':'Treble asas dikekalkan'):'Tiada ujian treble tambahan';
    info.lastChild.append(uiElement('p','',session.name+' · '+desc+' · Kawalan EQ sama '+(Array.isArray(d.controls)?d.controls.filter(Boolean).length+'/'+d.controls.length+' sepadan, '+d.controls.filter(x=>x===null).length+' dilangkau':d.control==null?'tidak diuji':d.control?'sepadan':'tidak sepadan')));
@@ -25,6 +29,8 @@ function renderReview(){
  }
  reviewBox.append(info);
  const s=chosen[0];
+ const comparison=chosen.length===1&&comparisonHistory(s);
+ if(comparison)reviewBox.append(uiElement('p','',comparison));
  if(chosen.length!==1||getSelectedSessions().length!==1||isDraft(s)||!s.posteriorStats||!s.bandTrialCounts||!validDistributions(s.posteriorDistributions))return;
  const bandPanel=fold('Bukti setiap jalur · Perhalusi',uiElement('p','fineprint','Anggaran model berdasarkan jawapan dan klip. Pilih satu jalur untuk 2–4 perbandingan dan semakan akhir.'));
  const add=(text,mode)=>{
@@ -49,7 +55,7 @@ function renderReview(){
 const passLabel=uiElement('label','passLabel');
 
 passLabel.textContent='Dengar semua sampel, kemudian tukar bebas.';
-launch.prepend(uiElement('p','fineprint','Pilih A, B atau “Sama suka”. Jika sukar bezakan, langkau. Semakan pink noise hanya muncul bila perlu.'));
+launch.prepend(uiElement('p','fineprint','Ada sampel yang sama. Pilih “Sama suka” jika setara. Jika tak pasti, langkau tanpa meneka.'));
 options.lastElementChild.prepend(passLabel);
 loadSessions();
 loadNotches();

@@ -1,4 +1,5 @@
 const state = {
+  runHz:60,recovering:false,fitNote:'',
   step:1, source:'file', mode:'quick', volume:0.7, isPlaying:false, testActive:false, autoLevel:true, autoSwitch:false,
   autoClip:true, bandClips:null, chorusClip:null, activeClipKey:null, songSpecWeights:null,
   bandClipAlts:null, bandAltIdx:zeros(), previewBandIdx:null, songEnvelope:null, sectionBounds:[],

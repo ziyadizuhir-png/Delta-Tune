@@ -38,11 +38,11 @@ function activeManualNotches(){
  if(state.step===3&&!getSelectedSessions().length)return [];
  return state.includeNotches?state.notchFilters.filter(n=>n.enabled&&n.gain!==0&&!rawSessionPeaks().some(p=>n.gain<0&&Math.abs(Math.log2(p.freq/n.freq))<.08)):[];
 }
-function getActiveNotches() {
-  return [...targetPeaks(),...activeManualNotches()];
+function getActiveNotches(sr=state.exportSr||48000) {
+  return [...targetPeaks(sr),...activeManualNotches()];
 }
 function evalNotchesDb(freq, sr = 48000) {
-  const active = getActiveNotches();
+  const active = getActiveNotches(sr);
   if (!active.length) return 0;
   let sum = 0;
   for (const n of active) sum += PEQEngine.biquadMagDb(freq, { type:'peaking', freq:n.freq, gain:n.gain, q:n.q }, sr);
@@ -432,6 +432,7 @@ function hasSignal(){
  }return false;
 }
 function startAudio() {
+  endSeal();
   stopProbe();
   ensureAudio();
   state.gapUntil7=0;
@@ -485,6 +486,7 @@ function syncFileClipIfNeeded() {
 }
 
 function stopAudio() {
+  endSeal();
   accumulateDwell();
   state.isPlaying = false;
   state.dwellStartedAt = 0;
@@ -586,9 +588,10 @@ function applyCurrentEQ() {
   const now = audioCtx.currentTime, sr = audioCtx.sampleRate;
   let fltsA = [], fltsB = [];
   if (state.step === 2) {
-    const filters=(main,tail)=>AUDITION.map((b,i)=>({type:b.type,freq:b.freq,q:b.q,gain:i<NB?Math.max(-9,Math.min(9,main[i]||0)):(tail?.[i-NB]||0)}));
+    const filters=(main,tail)=>[...trialBands(),...DETAIL].map((b,i)=>({type:b.type,freq:b.freq,q:b.q,gain:i<NB?Math.max(-9,Math.min(9,main[i]||0)):(tail?.[i-NB]||0)}));
     fltsA=state.cross?[...state.cross.filters]:filters(state.profileA,state.currentTrial?.fineA);
     fltsB=state.cross?[]:filters(state.profileB,state.currentTrial?.fineB);
+    if(state.currentTrial?.fit){fltsA=[...state.currentTrial.fit.filters];fltsB=[]}
   } else if (state.step === 3) {
     fltsA = getActiveEqFilters(sr).slice(0, MAX_PEQ_SLOTS).map(f => ({ ...f, gain:Math.max(-12, Math.min(12, f.gain)) }));
     fltsB = BANDS.map(b => ({ type:b.type, freq:b.freq, q:b.q, gain:0 }));
@@ -619,6 +622,7 @@ function applyCurrentEQ() {
     }
   }
   for (let i = 0; i < AUDITION.length; i++) {
+    if(i===0)filtersB[i].frequency.value=trialBands()[0].freq;
     filtersB[i].gain.cancelScheduledValues(now);
     filtersB[i].gain.setTargetAtTime(fltsB[i] ? fltsB[i].gain : 0, now, 0.02);
   }
@@ -640,8 +644,9 @@ function applyCurrentEQ() {
 
   const both=state.step===2&&!state.cross?sessionCuts(state.runPeak):[];
   const valid=state.currentTrial?.phase==='validate',side=state.currentTrial?.targetSide;
-  const left=state.cross?state.cross.peaks:state.step===3?targetPeaks():valid&&side==='B'?[]:both;
-  const right=valid&&side==='A'?[]:both;
+  const fit=state.step===2&&state.currentTrial?.fit;
+  const left=fit?fit.peaks:state.cross?state.cross.peaks:state.step===3?targetPeaks(sr):valid&&side==='B'?[]:both;
+  const right=fit||valid&&side==='A'?[]:both;
   for(const [chain,list] of [[peakA,left],[peakB,right]])chain.forEach((node,i)=>{
     const f=list[i];node.frequency.value=f?.freq||8000;node.Q.value=f?.q||5;node.gain.value=f?.gain||0;
   });
@@ -650,6 +655,7 @@ function applyCurrentEQ() {
   const pair=matchExcerpt(fltsA,fltsB,sr);
   const a=pair?.A??Math.pow(10, calcTrimDbFromFilters(fltsA,state.step===3)/20);
   const b=pair?.B??Math.pow(10, calcTrimDbFromFilters(fltsB,false)/20);
+  if(state.step===2&&state.currentTrial)state.currentTrial.trimDb=[a,b].map(v=>+(20*Math.log10(Math.max(v,1e-8))).toFixed(2));
   trimA.gain.setTargetAtTime(a,now,.012);trimB.gain.setTargetAtTime(b,now,.012);
 }
 
@@ -713,7 +719,7 @@ function setActiveSide(side, instant = false) {
   if(!instant && state.step===2 && state.passOrder?.length)return;
   state.activeSide = side;
   for(const id of ['A','B','C'])$('auditionCard'+id).setAttribute('aria-pressed',String(id===side));
-  const busSide=state.cross?(side===state.currentTrial.targetSide?'A':'B'):isSensitivityTrial()?(side===state.currentTrial.odd?'B':'A'):side;
+  const busSide=state.step===2&&(state.cross||state.currentTrial?.fit)?(side===state.currentTrial.targetSide?'A':'B'):isSensitivityTrial()?(side===state.currentTrial.odd?'B':'A'):side;
   if (state.step === 2 && state.isPlaying) beginDwell();
   if (audioCtx) {
     const now = audioCtx.currentTime, tau = instant ? 0.005 : 0.008;
@@ -727,6 +733,7 @@ function setActiveSide(side, instant = false) {
 }
 
 function syncVolume(v) {
+  endSeal();
   if(state.step===2 && Math.abs(state.volume-v/100)>.001){
     resetListening();setActiveSide('A',true);
     if(state.isPlaying)startAudio();

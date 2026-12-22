@@ -485,7 +485,7 @@ function auditionWindow(r){
  }
  const key=[state.trackSerial,b,seconds,selected.start].join('/');
  if(r.window7?.cache===key)return r.window7;
- const power=(main,fine)=>LOG_FREQS.map(f=>10**((PEQEngine.evalBandsDb(f,main,sr)+fineAt(f,fine,sr))/10));
+ const power=(main,fine)=>LOG_FREQS.map(f=>10**((PEQEngine.evalBandsDb(f,main,sr,trialBands())+fineAt(f,fine,sr))/10));
  const a=power(state.profileA,r.fineA),d=power(state.profileB,r.fineB),k=kSpectrum(sr);
  const candidates=[];
  for(const clip of alts){
@@ -493,14 +493,19 @@ function auditionWindow(r){
    for(const win of (!state.bandAltIdx?.[b]?clip.global9:clip.windows)||[]){if(win.seconds!==seconds)continue;
    let ea=0,eb=0;
    win.spec.forEach((v,i)=>{ea+=v*k[i]*a[i];eb+=v*k[i]*d[i]});
-   let contrast=0;
+   let contrast=0,local=0,mass=0;
    if(ea>0&&eb>0)win.spec.forEach((v,i)=>{
      const delta=10*Math.log10(a[i]*eb/(d[i]*ea));
+     if(LOG_FREQS[i]>=BANDS[b].fLo&&LOG_FREQS[i]<=BANDS[b].fHi){
+       mass+=v;local+=v*delta*delta;
+     }
      contrast+=v*k[i]*(a[i]/ea+d[i]/eb)*.5*delta*delta;
    });
    const quality=win.quality;
-   const score=(.35*Math.min(1,Math.sqrt(contrast)/3)+win.score)*quality;
-   candidates.push({start:win.start,end:win.end,score,quality,cache:key});}
+   // Keep the broad contrast term and reward contrast within the actual test band.
+   const localDb=mass?Math.sqrt(local/mass):0;
+   const score=(.20*Math.min(1,Math.sqrt(contrast)/3)+.15*Math.min(1,localDb/3)+win.score)*quality;
+   candidates.push({start:win.start,end:win.end,score,quality,contrastDb:localDb,cache:key});}
  }
  candidates.sort((x,y)=>y.score-x.score);
  if(!candidates.length)return selected;

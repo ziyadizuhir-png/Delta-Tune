@@ -295,3 +295,40 @@ body>main{padding-top:12px}
 #step-2 .votes #chooseTieBtn:enabled{background:#123536;color:var(--mint);border:1px solid #3c877f}
 #step-1 .sourceGroup>.fold{margin-bottom:8px}
 #pkT{width:100%;font-weight:650}
+
+/* v6: charcoal surfaces, mint focus and thumb-sized controls */
+:root{--base:#0c1011;--paper:#151b1c;--edge:#2b3636;--mint:#80f0c8;--sub:#adbfbc;--ink:#f5faf9}
+body>header,.response{background:#0c1011f7;border-color:var(--edge)}
+#fitNote,.seal6,.recover6{font:inherit;font-size:14px;min-height:46px;border-radius:13px;padding:10px 14px;width:100%;background:#202b2b;color:var(--mint);border:1px solid #38534b}
+#fitNote{font-size:16px;color:var(--ink)}
+.fitBox p{margin-top:8px}
+.recover6{font-weight:650;margin-block:8px;background:#17392e}
+#peakCheck{background:var(--paper);color:var(--ink);border-color:var(--edge)}
+#peakCheck:before{content:"02  /  PEAK";font-weight:700;font-size:11px;color:var(--mint);letter-spacing:.15em}
+#pkPanel button{min-height:44px}
+#testProgressBar{background:var(--mint)}
+#chooseTieBtn{color:var(--ink);background:#293635}
+#step-2 .listenGrid>button[aria-pressed=true]{background:linear-gradient(155deg,#1c4336,#152423)}
+#step-2 .votes button{min-height:56px}
+#step-1 .welcome h1{font-size:clamp(24px,6.65vw,34px)}
+@media(max-width:480px){
+ #step-1 .setupCard>div{padding-block:12px}
+ #step-1 .setupCard{padding-inline:14px}
+ #step-1 .launch{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+ .listenGrid .letter{font-size:46px}
+}
+#step-1 .setupCard{background:var(--paper)}
+#step-1 .setupCard>div{border-color:var(--edge)}
+.peakStep{font-size:13px;color:var(--sub);min-height:40px;padding:0 8px}
+#step-1 .sourceGroup>details:not([open]) summary{padding-block:5px;min-height:40px}
+#step-1 #uploadDropzone{background:#101617;border-color:var(--edge)}
+#step-1 .volumeGroup>input{margin:10px 0}
+#step-1 .fitBox{padding-block:10px}
+#step-1 .fold>summary{min-height:44px}
+#step-1 .welcome h1{letter-spacing:-.035em}
+#step-1 .launch{padding-top:6px}
+@media(max-width:767px){
+ body>header>div:last-child{grid-template-columns:repeat(4,1fr);gap:0;padding:0 8px}
+ body>header .mobile-step{padding-inline:2px}
+ .setupCard>.fold>summary{font-size:14px}
+}

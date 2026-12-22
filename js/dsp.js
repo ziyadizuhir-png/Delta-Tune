@@ -1,11 +1,11 @@
 /**
- * DeltaTune v5.0 Beta 11 — Psychoacoustic Quick Precision + APRE Adaptive Reconstruction + Non-Linear AutoEQ
+ * DeltaTune v6 Beta 1 — Psychoacoustic Quick Precision + APRE Adaptive Reconstruction + Non-Linear AutoEQ
  * Quick Precision v2: adaptive expected information gain, balanced band coverage, posterior persistence.
  * APRE v1.1: weighted absolute reconstruction (FR@1kHz + preference delta); heuristic reliability weights, not empirically validated.
  * 6 psychoacoustic bands • Bayesian 1D posterior • Auto-Clip v4 • 240-pt FR • LM 10-band PEQ • FFT Pink Noise
  */
 const BANDS = [
-  { id:'sub',      name:'Sub-Bass',   freq:45,   type:'lowshelf',  q:0.71, fLo:25,   fHi:75    },
+  { id:'sub',      name:'Sub-Bass',   freq:60,   type:'lowshelf',  q:0.71, fLo:25,   fHi:75    },
   { id:'bass',     name:'Bass',       freq:110,  type:'peaking',   q:1.00, fLo:75,   fHi:180   },
   { id:'lowmid',   name:'Low-Mid',    freq:280,  type:'peaking',   q:1.10, fLo:180,  fHi:500   },
   { id:'mid',      name:'Vocal/Mid',  freq:900,  type:'peaking',   q:1.10, fLo:500,  fHi:1800  },
@@ -13,6 +13,10 @@ const BANDS = [
   { id:'treble',   name:'Treble/Air', freq:7500, type:'highshelf', q:0.71, fLo:5200, fHi:16000 },
 ];
 const NB = BANDS.length;
+// A shelf gain is only meaningful together with its original corner frequency.
+const legacyBands=BANDS.map((b,i)=>i?b:{...b,freq:45});
+const sessionBands=s=>s?.subHz===60?BANDS:legacyBands;
+const trialBands=()=>state.runHz===45?legacyBands:BANDS;
 // Residual filters always follow the six main controls. Old sessions use zero residuals.
 const DETAIL=[
  {type:'peaking',freq:5500,q:1.6,name:'Lower Treble',cue:'Ketajaman sebutan dan gitar'},
@@ -169,9 +173,9 @@ const PEQEngine = (() => {
     return 10 * Math.log10((nr * nr + ni * ni) / Math.max(1e-20, dr * dr + di * di));
   }
 
-  function evalBandsDb(freq, gains, sr = 48000) {
+  function evalBandsDb(freq, gains, sr = 48000, bands=BANDS) {
     let s = 0;
-    for (let i = 0; i < NB; i++) s += biquadMagDb(freq, {...BANDS[i], gain:gains[i]}, sr);
+    for (let i = 0; i < NB; i++) s += biquadMagDb(freq, {...bands[i], gain:gains[i]}, sr);
     return s;
   }
 
@@ -311,7 +315,7 @@ const PEQEngine = (() => {
 
     let filters = [];
     if (mode === 'fixed6') {
-      filters = BANDS.map(b => ({type:b.type, freq:b.freq, gain:0, q:b.q}));
+      filters = (opts.bands||BANDS).map(b => ({type:b.type, freq:b.freq, gain:0, q:b.q}));
       // Linear init then box-constrained nonlinear LM on gains
       const G = Array.from({length:NB}, () => new Array(NB).fill(0)), y = new Array(NB).fill(0);
       for (let k = 0; k < OPT_N; k++) {
@@ -413,7 +417,8 @@ const PEQEngine = (() => {
         while (loI > 0 && Math.abs(res[loI]) > half && Math.sign(res[loI]) === sgn) loI--;
         while (hiI < OPT_N - 1 && Math.abs(res[hiI]) > half && Math.sign(res[hiI]) === sgn) hiI++;
         const bwOct = Math.max(0.25, Math.log2(OPT_FREQS[hiI] / Math.max(20, OPT_FREQS[loI])));
-        const qMax = fc > 6000 ? 4.0 : 6.0;
+        // Avoid chasing narrow simulator features when transferring across 5128 FRs.
+            const qMax = opts.transfer5128&&fc>=100&&fc<=200?3:fc>6000?4:6;
         const qInit = Math.max(0.7, Math.min(qMax, 1.4 / bwOct));
         filters.push({type:'peaking', freq:fc, gain:Math.max(-10, Math.min(10, peakVal * 0.75)), q:qInit});
       }
@@ -438,7 +443,8 @@ const PEQEngine = (() => {
             k += 2;
           } else {
             const fc = Math.exp(Math.max(Math.log(25), Math.min(Math.log(12000), p[k])));
-            const qMax = fc > 6000 ? 4.0 : 6.0;
+            // Avoid chasing narrow simulator features when transferring across 5128 FRs.
+            const qMax = opts.transfer5128&&fc>=100&&fc<=200?3:fc>6000?4:6;
             const q = Math.exp(Math.max(Math.log(0.5), Math.min(Math.log(qMax), p[k+2])));
             out.push({type:'peaking', freq:fc, gain:Math.max(-12, Math.min(12, p[k+1])), q});
             k += 3;

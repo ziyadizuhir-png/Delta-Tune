@@ -213,12 +213,14 @@ function renderSessionsPanel(skipList = false) {
   $('selectedSessionsBadge').textContent = `${sel.length} dipilih`;
   const frCount = sel.filter(s => s.frCurve).length;
   const warn = $('mixedScaleWarning'), diagNow = getApreDiagnostics();
-  const showWarn = state.combineMode === 'target' && ((frCount > 0 && frCount < sel.length) || diagNow.rigWarning || (Array.isArray(state.externalTargetFr) && !isExternalTargetRigCompatible()));
+  const mixedShelf=(!frCount||state.combineMode!=='target')&&compatibleShelves(sel).length!==sel.length;
+  const showWarn = mixedShelf||state.combineMode === 'target' && ((frCount > 0 && frCount < sel.length) || diagNow.rigWarning || (Array.isArray(state.externalTargetFr) && !isExternalTargetRigCompatible()));
   warn.classList.toggle('hidden', !showWarn); warn.classList.toggle('flex', showWarn);
   warn.querySelector('p').innerHTML = diagNow.rigWarning || (Array.isArray(state.externalTargetFr) && !isExternalTargetRigCompatible())
     ? '⚠️ FR daripada rig/coupler berlainan atau tidak diketahui tidak boleh dianggap setara. DeltaTune mengasingkan kumpulan rig yang berlainan; pastikan insertion, fit, normalisasi dan kaedah pengukuran sepadan. External target dengan rig berlainan tidak ditawarkan.'
     : 'Anda menggabungkan sesi <strong>dengan FR</strong> bersama sesi <strong>Delta Sahaja</strong> — sesi Delta Sahaja dikecualikan daripada purata Target mutlak.';
 
+  if(mixedShelf)warn.querySelector('p').textContent='Profil 45 dan 60 Hz diasingkan. Purata delta menggunakan kumpulan profil pertama sahaja.';
   checkResult.textContent='';
   const diag = state.combineMode==='target'?getApreDiagnostics():{included:0};
   const targetOpts = state.combineMode === 'target' ? getPersonalTargetSessions().filter(x => Array.isArray(x.frCurve)) : [];
@@ -275,6 +277,7 @@ function renderSessionsPanel(skipList = false) {
           </label>
           ${badge}
         </div>
+        ${recoveryBand(s)>=0?'<button class="recover6" data-recover="'+esc(s.id)+'">Pulihkan · '+BANDS[recoveryBand(s)].name+' →</button>':''}
         ${s.frCurve?`<label class="text-xs text-dt-muted">Rig FR <select data-session-rig="${esc(s.id)}" class="bg-dt-card text-white rounded-lg px-2 py-2">${['unknown','711','5128','other'].map(k=>`<option value="${k}" ${k===(s.measurementRig||'unknown')?'selected':''}>${({unknown:'Sahkan rig',other:'Lain-lain'})[k]||k}</option>`).join('')}</select></label>`:''}
         <div class="flex items-center gap-2 pt-2 border-t border-dt-border/60 text-[11px]">
           <button data-rename-session="${esc(s.id)}" class="px-2.5 py-1.5 rounded-lg bg-dt-card hover:bg-slate-800 border border-dt-border text-slate-300 transition">Tukar Nama</button>
@@ -311,6 +314,7 @@ function renderSessionsPanel(skipList = false) {
   list.querySelectorAll('[data-fr-session]').forEach(b => b.addEventListener('click', () => {
     state.replaceFrTargetId = b.dataset.frSession; $('replaceFrInput').click();
   }));
+  list.querySelectorAll('[data-recover]').forEach(b=>b.onclick=()=>recoverDraft(b.dataset.recover));
   list.querySelectorAll('[data-delete-session]').forEach(b => b.addEventListener('click', () => {
     const s = state.sessions.find(x => x.id === b.dataset.deleteSession); if (!s) return;
     if(state.testActive&&state.refining&&s.id===state.lastSavedSessionId)return showToast('Selesaikan ujian sesi ini dahulu.','amber');
@@ -328,9 +332,9 @@ function tweakBandDelta(bandIdx, step) {
   const sel = getSelectedSessions();
   if (sel.length === 1) {
     const s = sel[0];
-    if (!Array.isArray(s.deltas) || s.deltas.length !== NB) s.deltas = BANDS.map(b => s.deltaCurve ? PEQEngine.evalGridAt(s.deltaCurve, b.freq) : 0);
+    if (!Array.isArray(s.deltas) || s.deltas.length !== NB) s.deltas = sessionBands(s).map(b => s.deltaCurve ? PEQEngine.evalGridAt(s.deltaCurve, b.freq) : 0);
     s.deltas[bandIdx] = Math.max(-9, Math.min(9, Math.round((s.deltas[bandIdx] + step) * 10) / 10));
-    s.deltaCurve=LOG_FREQS.map(f=>Math.round((PEQEngine.evalBandsDb(f,s.deltas)+fineAt(f,s.fine))*100)/100);
+    s.deltaCurve=LOG_FREQS.map(f=>Math.round((PEQEngine.evalBandsDb(f,s.deltas,48000,sessionBands(s))+fineAt(f,s.fine))*100)/100);
     s.posteriorDistributions=null;
     if(s.review&&!s.review.flags.includes('EQ disunting selepas ujian'))s.review.flags.push('EQ disunting selepas ujian');
     state.deltas = [...s.deltas];state.fine=[...fineOf(s)];
@@ -345,7 +349,7 @@ function renderBandChips() {
   const off = getNormOffset(state.exportSr), sel = getSelectedSessions(), editable = !state.testActive && sel.length <= 1;
   const personalDeltas = getPersonalDeltaGains(state.intensity);
   const showDeltaSub = state.combineMode === 'target' && sel.some(s => Array.isArray(s.frCurve));
-  $('bandChipsContainer').innerHTML = BANDS.map((b, i) => {
+  $('bandChipsContainer').innerHTML = sessionBands(getPersonalTargetSessions()[0]).map((b, i) => {
     const v = getActiveCurveAt(b.freq, state.exportSr) + off;
     const col = v > 0.2 ? 'text-dt-cyan' : v < -0.2 ? 'text-indigo-300' : 'text-slate-400';
     return `<div class="p-3 rounded-2xl bg-dt-bg border border-dt-border flex flex-col gap-1.5">

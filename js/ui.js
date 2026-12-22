@@ -112,6 +112,7 @@ function startMeters() {
 
 // ---------- Navigation ----------
 function goToStep(n) {
+  endSeal();
   if(state.cross&&n!==2)closeCross();
   if(state.step===2 && n!==2 && state.testActive){stopAudio();resetListening();state.hasUnsavedTestRun=false}
   state.step = n;
@@ -598,7 +599,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>DELTATUNE · BETA 11</small><h1>Uji pilihan bunyi</h1><p>Sekitar 4 min · Maks. 28 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 1</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -620,7 +621,7 @@ vol.lastElementChild.textContent='Mulakan perlahan. Matikan EQ lain sebelum ujia
 nameBox.className='naming';
 nameBox.querySelector('h2').innerHTML='<label for="iemNameInput">Nama IEM</label><small> Pilihan</small>';
 $('iemNameInput').placeholder='Contoh: Truthear PURE';
-nameBox.lastElementChild.remove();
+nameBox.lastElementChild.remove();nameBox.querySelector('h2').classList.add('sr-only');
 frBox.querySelector('h2').textContent='Ukuran frekuensi · CSV / TXT';
 const frFold=fold('Import FR untuk AutoEq',frBox);
 const frLabel=uiElement('span','frLabel','Pilihan');frFold.firstChild.append(frLabel);
@@ -635,7 +636,7 @@ function refreshSetup(){
  sourceOptions.firstChild.textContent='Sumber · '+({file:'Lagu sendiri',pink:'Pink noise',beat:'Rentak',synth:'Kord'})[state.source];
  const file=state.source==='file',busy=file&&state.analyzing,missing=file&&!state.customBuffer;
  $('startTestBtn').disabled=!!(busy||missing);
- $('startTestBtn').firstElementChild.textContent=busy?'Menganalisis lagu…':missing?'Pilih fail lagu dahulu':state.testActive?'Ujian baharu':'Mula saringan · 20 saat';
+ $('startTestBtn').firstElementChild.textContent=busy?'Menganalisis lagu…':missing?'Pilih fail lagu dahulu':state.testActive?'Ujian baharu':'Semak peak · 20 saat';
  $('startTestBtn').lastElementChild.hidden=!!(busy||missing);
  $('setupTestSoundBtn').disabled=!!(busy||missing);
  uploadLabel.textContent=state.customBuffer&&!state.analyzing?'Tukar fail':'Pilih fail';
@@ -647,7 +648,7 @@ const instructions=fold('Cara ujian & panduan bunyi',mode,gloss,how);
 mode.firstElementChild.remove();mode.querySelector('button').firstElementChild.textContent='Quick Precision';
 setup.className='setupCard';const sourceOptions=fold('Sumber audio lain',src.children[1]);
 src.firstElementChild.remove();src.prepend(sourceOptions);
-setup.replaceChildren(nameBox,src,vol,frFold);
+setup.replaceChildren(src,vol,fold('Nama IEM',nameBox),frFold);
 uiHome.replaceChildren(hero,setup,launch,instructions);
 const hintToggle=$('showHintToggle').parentNode;
 status.className='roundTop';status.firstElementChild.className='roundLine';
@@ -775,7 +776,7 @@ function crossStart(checked=false){
  if(checked!==true&&dest.id==='__external__')return checkPeak(()=>crossStart(true),false);
  stopAudio();stopProbe();ensureAudio();
  const sr=audioCtx.sampleRate;
- state.cross={name:dest.name,peaks:targetPeaks(),filters:getActiveEqFilters(sr).slice(0,MAX_PEQ_SLOTS),votes:[],restore:{autoLevel:state.autoLevel,autoClip:state.autoClip,phase:state.phase,currentTrial:state.currentTrial,uncertainV5:state.uncertainV5}};
+ state.cross={name:dest.name,peaks:targetPeaks(sr),filters:getActiveEqFilters(sr).slice(0,MAX_PEQ_SLOTS),votes:[],restore:{autoLevel:state.autoLevel,autoClip:state.autoClip,phase:state.phase,currentTrial:state.currentTrial,uncertainV5:state.uncertainV5}};
  state.autoLevel=true;state.autoClip=true;state.phase='transfer';state.testActive=true;
  checkResult.textContent='';
  crossNext();
@@ -820,8 +821,11 @@ let currentPane=0;
 function syncResultsView(){
  const empty=!getSelectedSessions().length;
  const draft=state.sessions.find(x=>x.id===state.pendingDraft);
+ const i=recoveryBand(draft);recoveryAction.hidden=i<0;
+ if(i>=0)recoveryAction.textContent="Pulihkan · "+BANDS[i].name+" · Maks. 6 pusingan";
  noSession.firstChild.textContent=draft?'Bukti tidak mencukupi':'Belum ada sesi dipilih';
  noSession.children[1].textContent=draft?draft.name+' disimpan sebagai draf. EQ tidak aktif. '+(draft.review?.flags?.join('. ')||'Ulang ujian untuk mengesahkan pilihan.'):'Mulakan ujian atau pilih sesi tersimpan untuk melihat hasil.';
+ if(i>=0)noSession.children[1].textContent=draft.name+' · Kedua-dua ulangan sepadan. Bukti '+BANDS[i].name+' masih terhad. Kekalkan pemasangan asal untuk semakan tambahan. EQ tidak aktif.';
  openSessions.textContent=draft?'Semak draf dalam Sesi →':'Pilih atau import sesi →';
  openSetup.textContent=draft?'Ulang ujian →':'Sediakan ujian →';
  noSession.hidden=!empty||currentPane===1;
@@ -835,6 +839,72 @@ function showPane(n,scroll=false){
  currentPane=n;syncResultsView();if(n===0) requestAnimationFrame(()=>{if(state.step===3)drawTargetGraph()});
  if(scroll)window.scrollTo({top:0,behavior:'instant'});
 }
+// V6 · Brief, optional fit comparison. No answer enters the preference model.
+for(const btn of document.querySelectorAll('.peakStep')){
+ btn.onclick=()=>{
+   if(state.testActive)return showToast('Selesaikan ujian aktif dahulu.','amber');
+   if(state.step!==1)goToStep(1);
+   if($('startTestBtn').disabled)return showToast('Sediakan audio dahulu.','amber');
+   $('startTestBtn').click();
+ };
+}
+const fitBox=uiElement('div','fitBox');
+const seal=uiElement('button','seal6','▶  Semak pemasangan · 7 s');
+seal.id='seal6';
+const fitHelp=uiElement('p','fineprint','Dengar 50 dan 500 Hz bergilir. Jika bass berubah, pasang semula IEM dan ulang. Kekalkan volum rendah.');
+const fitNote=document.createElement('input');
+fitNote.id='fitNote';fitNote.maxLength=64;
+fitNote.placeholder='Contoh: eartip M · ANC mati';
+fitNote.setAttribute('aria-label','Catatan pemasangan');
+fitBox.append(seal,fitHelp);
+vol.after(fitBox);
+frFold.after(fold('Catatan eartip dan ANC',fitNote));
+let sealRun=null;
+function endSeal(){
+ if(!sealRun)return;
+ const run=sealRun;sealRun=null;
+ for(const node of run.nodes){node.onended=null;node.stop();node.disconnect()}
+ seal.textContent='▶  Ulang semakan · 7 s';
+}
+seal.onclick=async()=>{
+ if(sealRun)return endSeal();
+ if(!state.volume)return showToast('Volum aplikasi dimatikan.','amber');
+ stopAudio();ensureAudio();
+ const run=sealRun={nodes:[]};seal.textContent='■  Henti semakan';
+ try{
+  await audioCtx.resume();
+  if(sealRun!==run||document.hidden||state.step!==1)return endSealIfCurrent();
+  const t=audioCtx.currentTime+.04;
+  for(let i=0;i<6;i++){
+   const node=audioCtx.createOscillator(),gain=audioCtx.createGain(),at=t+i*1.15;
+   node.frequency.value=i%2?500:50;
+   gain.gain.setValueAtTime(0,at);
+   gain.gain.linearRampToValueAtTime(Math.min(.012,.012*state.volume),at+.06);
+   gain.gain.setValueAtTime(Math.min(.012,.012*state.volume),at+.94);
+   gain.gain.linearRampToValueAtTime(0,at+1);
+   node.connect(gain).connect(audioCtx.destination);
+   run.nodes.push(node);if(i===5)node.onended=endSealIfCurrent;
+   node.start(at);node.stop(at+1.01);
+  }
+ }catch{endSealIfCurrent();showToast('Audio tidak tersedia. Cuba semula.','amber')}
+ function endSealIfCurrent(){if(sealRun===run)endSeal()}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endSeal()});
+window.addEventListener('pagehide',endSeal);
+function recoverDraft(id){
+ const s=state.sessions.find(x=>x.id===id),i=recoveryBand(s);
+ if(i<0||state.testActive)return showToast('Semak sesi aktif dahulu.','amber');
+ if(state.source==='file'&&(!state.customBuffer||state.analyzing)){
+   goToStep(1);return showToast('Sediakan lagu, kemudian buka Sesi → Pulihkan.','amber');
+ }
+ state.lastSavedSessionId=s.id;
+ startBlindTest(true,false,i);
+}
+const recoveryAction=uiElement('button','recover6');
+recoveryAction.id='recover6';recoveryAction.hidden=true;
+recoveryAction.onclick=()=>recoverDraft(state.pendingDraft);
+noSession.append(recoveryAction);
+
 showPane(0);
 const clipGrid=$('clipPreviewGrid'),clipMenu=fold('Semak 6 klip lagu',clipGrid);
 $('uploadDropzone').append(clipMenu);

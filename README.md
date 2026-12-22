@@ -1,6 +1,20 @@
-# DeltaTune v5.0 Beta 11
+# DeltaTune v6 Beta 1
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
+
+## Baharu dalam v6 Beta 1
+
+- **Sedia** · Mainkan semakan 50 dan 500 Hz secara pilihan. Dengar kestabilan bass selepas memasang semula IEM. Kedua-dua nada boleh berbeza kuat. Jangan naikkan volum untuk menyamakan nada. Semakan subjektif ini tidak mengukur seal atau mengubah skor.
+- **Peak** · Semak sehingga dua potongan melalui nada. Pelarasan pertama −2 dB, kemudian langkah 0.5 dB hingga −4 dB. Q asal boleh dipilih semula. Tiada ujian muzik tambahan untuk notch.
+- **Dengar** · Sesi baharu menggunakan low shelf 60 Hz. Sesi tanpa metadata menggunakan 45 Hz termasuk semasa pemulihan. Gabungan delta berbeza shelf diasingkan. Sasaran dengan FR yang serasi menggunakan lengkung setiap sesi.
+- **Hasil** · Gain dengan kurang daripada dua pemerhatian efektif dikecilkan mengikut jumlah pemberat dibahagi dua. Tiada bukti langsung menghasilkan 0 dB pada parameter tersebut. Filter bersebelahan masih boleh mempengaruhi respons. Posterior mentah dikekalkan. Dengan FR, semakan akhir menggunakan padanan PEQ sesi pada kadar audio semasa. Penukaran rig, intensiti, kadar eksport dan EQ manual selepas ujian boleh mengubah hasil.
+- **Pulihkan** · Di Hasil → Sesi, draf terpilih dengan skor 45–54, dua ulangan sepadan, EQ dipilih dan satu jalur kurang liputan boleh diuji semula. Gunakan IEM dan tetapan asal. Sehingga empat perbandingan, satu kawalan dan semakan akhir. Jika gagal draf dikekalkan. Jika berjaya versi asal diarkibkan dan skor hasil dihadkan kepada 74 untuk semakan.
+- **Perbandingan sesi** · Sesi bebas yang serasi dibandingkan secara deskriptif menggunakan julat 1.5 dB. Masukkan nama IEM dan catatan eartip/ANC yang konsisten. Aplikasi tidak mengesahkan pemasangan sebenar.
+- **Privasi** · Diagnostik dalam JSON menyimpan jawapan, sebab pusingan, masa mendengar, offset dan aras relatif bagi ujian terbaru. Tiada rakaman audio. Gunakan sandaran sebelum menguji beta.
+
+### Nota enjin
+
+Selepas liputan asas, pemilihan jalur muzik mengambil kira maklumat dijangka, kualiti petikan, kontras spektrum, perubahan filter jiran dan kos masa. Mutual information menggabungkan jisim kebarangkalian di luar pasangan gain tanpa menukar grid. AutoEQ antara IEM 5128 mengehadkan Q penapis peaking 100–200 Hz kepada 3. Parameter beta ialah heuristik dan belum disahkan melalui kajian pendengar.
 
 ## Mula
 
@@ -10,7 +24,7 @@ Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa d
 4. Jika semakan A/B/C muncul, cari satu sampel pink noise yang berbeza. Dalam A/B, pilih bunyi kegemaran. Sesetengah sampel sama. Pilih **Sama suka** jika kedua-duanya setara atau **Tak dapat bezakan · Langkau** jika ragu.
 5. Semak keputusan. Gunakan **Dengar Target** untuk menguji EQ. Semak preamp sebelum mengeksport.
 
-Jika aplikasi dijeda semasa saringan, tekan main semula. Tanda dan pelarasan kekal selagi halaman masih terbuka. Dua notch diuji satu demi satu menggunakan muzik. Semasa memperhalusi sesi, pilih untuk kekalkan, ganti atau buang notch lama. Jika notch berubah, enjin menganggar semula daripada delta terdahulu tanpa membawa kiraan pemerhatian lama.
+Jika aplikasi dijeda semasa saringan, tekan main semula. Tanda dan pelarasan kekal selagi halaman masih terbuka. Semak sehingga dua puncak menggunakan tiga nada. Apabila ketiga-tiganya sama kuat, tekan **Sama kuat · Simpan ke graf**. Potongan digunakan semasa ujian pilihan dan dipaparkan dalam graf hasil tanpa A/B muzik berasingan. Semasa memperhalusi sesi, pilih untuk kekalkan, ganti atau buang notch lama. Jika notch berubah, enjin menganggar semula daripada delta terdahulu tanpa membawa kiraan pemerhatian lama.
 
 ## Cara membaca hasil
 
@@ -22,11 +36,11 @@ Dua kawalan EQ sama diselitkan dalam ujian biasa. Ujian yang tamat awal mungkin 
 
 **Target peribadi (APRE)** menggabungkan lengkung FR dan pelarasan sesi. **Ketidakpastian anggaran (SD)** menerangkan sebaran model. **Ralat padanan (RMSE)** menunjukkan perbezaan antara lengkung sasaran dan padanan penapis. Ujian ini bukan pemeriksaan klinikal.
 
-Selepas saringan puncak, ujian bermula dengan A/B. Ujian biasa mempunyai sehingga 28 pusingan termasuk tiga imbangan umum, 12–16 perbandingan jalur, dua kawalan, sehingga dua ulangan, sehingga empat semakan ABC dan satu semakan akhir. Anggaran empat minit termasuk sweep 20 saat. Masa sebenar bergantung pada ulangan, keputusan dan pengesahan notch.
+Selepas saringan puncak, ujian bermula dengan A/B. Ujian biasa mempunyai sehingga 28 pusingan termasuk tiga imbangan umum, 12–16 perbandingan jalur, dua kawalan, sehingga dua ulangan, sehingga empat semakan ABC dan satu semakan akhir. Anggaran empat minit termasuk sweep 20 saat. Masa sebenar bergantung pada ulangan, keputusan dan semakan tiga nada.
 
 Jika anda memilih **Tak dapat bezakan** pada jalur individu, enjin mencari petikan alternatif dengan Auto-Clip. Jika klip lemah, enjin melangkau ABC. Jika klip memadai, satu semakan ABC menggunakan sampel pink noise yang sama dengan satu perubahan 3 dB. Jawapan salah atau langkau boleh melebarkan perbandingan seterusnya sehingga ±4.5 dB. ABC tidak menetapkan gain atau mengukur ambang pendengaran. Percubaan semula menggunakan baki bajet jalur dan berhenti selepas dua langkau pada jalur itu. Ujian lanjutan mengekalkan bajet asal.
 
-Enjin menyemak corak jawapan A/B/Sama suka berbanding tekaan sekata selepas sekurang-kurangnya 12 pemerhatian sah dengan pemberat penuh. Corak yang sukar diramal sahaja tidak menyebabkan draf. Semakan ini ialah anggaran dalaman dan perlu dibaca bersama kawalan dan ulangan.
+Enjin menyemak corak jawapan A/B/Sama suka berbanding tekaan sekata selepas sekurang-kurangnya 12 pemerhatian sah dengan pemberat penuh. Jika ramalan lebih lemah daripada tekaan sekata, keputusan juga memerlukan kawalan dan ulangan yang konsisten. Corak yang sukar diramal sahaja tidak menyebabkan draf. Semakan ini ialah anggaran dalaman dan perlu dibaca bersama kawalan dan ulangan.
 
 Jalankan `python tests/compare.py` dengan Playwright. Tetapkan `BASELINE_DIR` kepada salinan Beta 10 (2037dc8) untuk perbandingan simulasi. Model mengandaikan respons terhadap soalan dan tidak mengukur kesan akustik pada pendengar sebenar.
 

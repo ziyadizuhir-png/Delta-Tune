@@ -110,7 +110,7 @@ with sync_playwright() as w:
       const old={id:'s',name:'IEM',deltas:zeros(),frCurve:LOG_FREQS.map(()=>1),frName:'a.txt',measurementRig:'5128',
         peakHz:[{freq:6000,gain:-2,q:4}],posteriorDistributions:state.posteriors.map(p=>Array.from(p)),bandTrialCounts:BANDS.map(()=>3)};
       state.sessions=[old];state.selectedSessionIds=['s'];goToStep(3);
-      refineMoreBtn.click();check(pkPrompt.textContent.includes('Saringan sahaja'),'non-file hint');
+      refineMoreBtn.click();check(!pkPrompt.textContent.includes('Saringan sahaja'),'non-file tone review');
       pkPlus.click();pkNext.click();pkKeep.click();
       check(state.refining&&state.runPeak[0].freq===6000,'retain');
       goToStep(3);document.querySelector('[data-delete-session]').click();check(state.sessions.length===1,'protected');
@@ -142,7 +142,7 @@ with sync_playwright() as w:
       check(peakLimit(24000)*2**(1/6)<12000&&peakLimit(44100)===12000,'Nyquist');
       checkPeak(()=>n++);pkPlay.click();pkCancel.click();hide();check(n===1&&!peakCheck.open,'cleanup');
     """)
-    run('two notches, custom Q, interruptions and blind music votes',"""
+    run('tone-only confirmation, custom Q, interruptions and graph',"""
       const sr=audioCtx.sampleRate;
       state.source='file';state.customBuffer=audioCtx.createBuffer(1,sr*8,sr);
       const data=state.customBuffer.getChannelData(0);
@@ -168,14 +168,27 @@ with sync_playwright() as w:
       pkPlay.click();await until(()=>!pkAccept.disabled);pkAccept.click();
       pkPlay.click();await until(()=>!pkYes.disabled);pkYes.click();
       await until(()=>!pkAccept.disabled);
-      const original=Math.random;Math.random=()=>.1;
-      pkAccept.click();pkMusic.click();pkMusic.click();hide();
-      check(pkVote0.disabled&&!pkMusic.disabled,'interrupted comparison');
-      pkMusic.click();await until(()=>!pkVote0.disabled);pkVote0.click();
-      check(calls===0&&pkVote0.disabled,'second independent vote');
-      pkMusic.click();await until(()=>!pkVote2.disabled);pkVote2.click();
-      Math.random=original;
-      check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===6000&&state.runPeak[0].q===4.17,'only accepted notch');
+      pkAccept.click();
+      check(calls===1&&!peakCheck.open&&!$('pkMusic')&&state.runPeak.length===2,'finish without music');
+      const cuts=state.runPeak;
+      check(cuts[0].freq===6000&&cuts[0].gain===-2&&cuts[0].q===4.17&&cuts[1].freq===8500,'both retained');
+      const s={id:'tones',name:'Tone',deltas:zeros(),peakHz:cuts,measurementRig:'5128'};
+      state.sessions=[s];state.selectedSessionIds=[s.id];state.targetIemId=s.id;
+      state.normalizePeak=false;state.exportTab='apo';state.includeNotches=false;
+      for(const fr of [null,LOG_FREQS.map(()=>0)]){
+        s.frCurve=fr;goToStep(3);
+        const expected=PEQEngine.evalFiltersDb(6000,cuts,state.exportSr);
+        check(Math.abs(getActiveCurveAt(6000)-expected)<.01,'graph applies once');
+        check((buildExportText().match(/Fc 6000 Hz/g)||[]).length===1,'APO applies once');
+      }
+    """)
+    run('tone confirmation without file and skipping second mark',"""
+      selectSource('pink');let calls=0;checkPeak(()=>calls++);
+      pkPlus.click();pkT.click();pkMark.click();
+      for(let i=0;i<10;i++)pkPlus.click();
+      pkT.click();pkReview.click();pkContinue.click();pkPlay.click();
+      await wait(1800);pkYes.click();await wait(1800);pkAccept.click();pkNo.click();
+      check(calls===1&&state.runPeak.length===1&&state.runPeak[0].freq===4050,'only confirmed tone');
     """)
 
     run('frozen pink, timed ABC, music, undo and free switching',"""

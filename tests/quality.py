@@ -25,6 +25,9 @@ with sync_playwright() as w:
  state.trialLog.forEach(x=>x.prediction=.2);
  state.controls=[true,true];check(reviewSession().poorFit&&score()>=75,'poor fit alone');
  state.controls=[true,false];check(score()<55,'poor fit with control mismatch');
+ state.trialLog.forEach(x=>x.prediction=.32);
+ check(!reviewSession().poorFit&&reviewSession().belowChance&&score()<55,'below uniform plus control');
+ state.controls=[true,true];check(score()>=75,'no penalty from prediction alone');
  state.trialLog.forEach(x=>delete x.prediction);
  state.controls=[false,false];check(score()<55,'double failure');
  state.controls=[null,true];check(score()>=75,'skip');

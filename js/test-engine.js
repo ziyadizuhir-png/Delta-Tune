@@ -31,9 +31,10 @@ function getPosteriorSummary() {
   if (!a.length) return { avg:0, max:0 };
   return { avg: a.reduce((s, x) => s + x.sd, 0) / a.length, max: Math.max(...a.map(x => x.sd)) };
 }
-function getBlindBudget() { return !state.refining ? 28 : state.focusBand!=null ? 5 : state.detailOnly ? state.fineTested.length+2 : 11; }
+function getBlindBudget() { return !state.refining ? 28 : state.focusBand!=null ? (state.recovering?6:5) : state.detailOnly ? state.fineTested.length+2 : 11; }
 function isSensitivityTrial(){return state.step===2 && state.currentTrial?.phase==='sensitivity';}
 function minimumListeningMs(){
+
  const r=state.currentTrial;
  if(r?.phase==='sensitivity')return 1100;
  if(['validate','transfer'].includes(r?.phase))return 6000;
@@ -106,6 +107,9 @@ function nextCheck(){
  return pool.sort((a,b)=>b.spread-a.spread)[0];
 }
 function proceedBand(){
+ if(state.recovering&&state.indivTrials===2&&!state.controls.length&&state.omitted8[state.focusBand]<2){
+   state.phase='control';return prepareRound();
+ }
  const n=state.indivTrials;
  if(!state.refining && (n===state.controlAt||n===state.secondControl)){state.phase='control';return prepareRound()}
  if(!state.refining && (n===7||n===12)){
@@ -147,9 +151,11 @@ function rawSessionPeaks(){
  const sel=getSelectedSessions();
  return sessionCuts((hasMultiTargetIem()?getSelectedTargetSession():sel.length===1?sel[0]:null)?.peakHz);
 }
-function targetPeaks(){
+function targetPeaks(sr=state.exportSr||48000){
  const raw=rawSessionPeaks();if(!raw.length||!hasMultiTargetIem())return raw;
- const sr=state.exportSr||48000,filters=getActiveEqFilters(sr);
+ return remainingPeaks(raw,getActiveEqFilters(sr),sr);
+}
+function remainingPeaks(raw,filters,sr){
  return raw.map(p=>{
    const overlap=filters.filter(x=>x.type==='peaking'&&x.q>=2&&x.gain<0&&Math.abs(Math.log2(x.freq/p.freq))<.12);
    const gain=Math.min(0,p.gain-PEQEngine.evalFiltersDb(p.freq,overlap,sr));
@@ -169,7 +175,7 @@ function checkPeak(done,allowCut=true,previous=[]){
  stopProbe();stopAudio();ensureAudio();
  const ctx=audioCtx, title=$('pkTitle'),msg=$('pkPrompt'),read=$('pkFreq'),panel=$('pkPanel'),bar=$('pkBar');
  const limit=peakLimit(ctx.sampleRate),old=sessionCuts(previous);
- const canCut=allowCut&&state.source==='file'&&!!state.customBuffer;
+ const canCut=allowCut;
  let marks=[],cuts=[],token=0,sources=[],frame,pauseScreen=stop,idx=0,closed=false;
  function cleanup(){
    if(closed)return;
@@ -219,7 +225,7 @@ function checkPeak(done,allowCut=true,previous=[]){
     page('Julat audio terhad','Kadar sampel terlalu rendah untuk saringan ini.');
     button('pkDone','Teruskan tanpa saringan',()=>decide([]));return;
   }
-  page('1 · Cari peak',canCut?'Seret untuk melaras. T sahaja memadai. S dan E menganggar lebar.':'Saringan sahaja. Tanda tidak disimpan. Pengesahan notch memerlukan lagu dalam ujian utama.');
+  page('1 · Cari peak',canCut?'Seret untuk melaras. T sahaja memadai. S dan E menganggar lebar.':'Saringan sahaja. Tanda tidak disimpan untuk IEM luaran.');
   let f=4000,auto=false,draft={},point,started;
   const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=10000;slider.value=0;slider.setAttribute('aria-label','Frekuensi 4000 hingga '+limit+' Hz');panel.append(slider);
   function display(){
@@ -269,34 +275,41 @@ function checkPeak(done,allowCut=true,previous=[]){
   slider.addEventListener('input',()=>next.disabled=false);display();
  }
  function review(){
-   if(idx>=marks.length)return cuts.length?musicTest(0,[]):decide([]);
+   if(idx>=marks.length)return decide(cuts);
    page('2 · Semak '+(idx+1)+' / '+marks.length,'Bandingkan nada tengah dengan dua nada rujukan. Jika ragu, ulang. Pilih hanya jika nada tengah jelas lebih kuat.');
    const baseQ=widths[idx]||5,options=[baseQ,...[3,5,8].filter(v=>Math.abs(v-baseQ)>.05)];
    let f=marks[idx],db=0,q=baseQ,heard=false;
    const slider=document.createElement('input');slider.type='range';slider.min=Math.max(4000,Math.round(f*.91));slider.max=Math.min(limit,Math.round(f*1.09));slider.value=f;slider.setAttribute('aria-label','Frekuensi peak');panel.append(slider);
-   function label(){read.textContent=f+' Hz · '+db+' dB · Q '+q}
+   function label(){read.textContent=f+' Hz · '+db+' dB · Q '+q+(f>10000?' · Kurang pasti':'')}
    label();
    const play=button('pkPlay','▶ Dengar tiga nada',()=>whenRunning(()=>{
      stop();const key=token,t=ctx.currentTime+.05;
      heard=false;yes.disabled=accept.disabled=slider.disabled=width.disabled=true;
      for(let i=-1;i<=1;i++){
        const s=tone(f*2**(i/6),t+(i+1)*.55,.39,i===0?db:0);
-       if(i===1)s.onended=()=>{if(key===token){heard=true;yes.disabled=db<=-6;accept.disabled=!db;slider.disabled=width.disabled=false}};
+       if(i===1)s.onended=()=>{if(key===token){heard=true;yes.disabled=db<=-4;accept.disabled=!db;slider.disabled=width.disabled=false}};
      }
    }),true);
    const yes=button('pkYes','Tengah lebih kuat',()=>{
      if(!heard)return;
-     db-=db===0?2:1;label();yes.textContent='Masih kuat · kurangkan lagi';
-     msg.textContent='Hanya nada tengah direndahkan. Jika sudah hampir seimbang, cuba potongan ini pada muzik. Q ialah anggaran lebar.';
+     db-=db===0?2:.5;label();yes.textContent='Masih kuat · kurangkan lagi';
+     msg.textContent='Hanya nada tengah direndahkan. Jika ketiga-tiga nada kedengaran sama kuat, simpan potongan ke graf. Q ialah anggaran lebar.';
      play.click();
+   });
+   button('pkLess','Kurangkan potongan',()=>{
+     if(!heard||db>=0)return;
+     db+=.5;label();play.click();
    });
    const width=button('pkWidth','Lebar · Q '+q,()=>{
      q=options[(options.indexOf(q)+1)%options.length];
      width.textContent=(q===baseQ?'Asal':({3:'Lebar',5:'Lebar sederhana',8:'Sempit'})[q])+' · Q '+q;label();
    });
-   const accept=button('pkAccept','Cuba pada muzik',()=>{
+   const accept=button('pkAccept','Sama kuat · Simpan ke graf',()=>{
      if(!heard||!db)return;
-     if(!cuts.some(x=>Math.abs(Math.log2(x.freq/f))<.08))cuts.push({freq:f,gain:db,q});
+     if(cuts.some(x=>Math.abs(Math.log2(x.freq/f))<.08)){
+       msg.textContent='Terlalu dekat dengan puncak pertama. Laraskan frekuensi atau pilih Tiada peak.';return;
+     }
+     cuts.push({freq:f,gain:db,q});
      idx++;review();
    });
    yes.disabled=accept.disabled=true;
@@ -307,37 +320,6 @@ function checkPeak(done,allowCut=true,previous=[]){
    slider.oninput=()=>{heard=false;f=+slider.value;db=0;label();yes.disabled=accept.disabled=true;yes.textContent='Tengah lebih kuat'};
    button('pkLess','Kurangkan potongan 1 dB',()=>{if(db<0&&heard){db++;label();play.click()}});
    button('pkNo','Tiada peak / tak pasti',()=>{idx++;review()});
- }
- function musicTest(index,accepted){
-   if(index>=cuts.length)return decide(accepted);
-   const side=Math.random()<.5?'A':'B',cut=cuts[index];
-   page('3 · Pilih bunyi muzik'+(cuts.length>1?' · '+(index+1)+'/'+cuts.length:''),
-     'Bandingkan potongan '+cut.freq+' Hz. Jika setara, kekalkan bunyi sebelumnya.');
-   const buf=state.customBuffer,clip=state.bandClips?.[5]||{start:0,end:buf.duration};
-   const sample=getLoopBuffer(clip)||buf,d=Math.min(3,sample.duration),filters=sessionCuts([...accepted,cut]);
-   const pair=measurePair(accepted,filters,ctx.sampleRate,sample,Math.floor(d*ctx.sampleRate));
-   if(!pair){msg.textContent='Petikan tidak dapat dipadankan.';button('pkNo','Langkau potongan ini',()=>musicTest(index+1,accepted));return}
-   const start=button('pkMusic','▶ Dengar A kemudian B',()=>whenRunning(()=>{
-     stop();const key=token;tog(true);
-     const base=ctx.currentTime+.06;
-     for(const [i,id] of ['A','B'].entries()){
-       const t=base+i*(d+.18),s=ctx.createBufferSource(),g=ctx.createGain();
-       s.buffer=sample;let tail=s;
-       for(const f of (id===side?filters:accepted)){
-         const b=ctx.createBiquadFilter();b.type='peaking';b.frequency.value=f.freq;b.Q.value=f.q;b.gain.value=f.gain;tail.connect(b);tail=b;
-       }
-       tail.connect(g);g.connect(masterGain);
-       const v=.5*(id===side?pair.B:pair.A);
-       g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.05);g.gain.setValueAtTime(v,t+d-.05);g.gain.linearRampToValueAtTime(0,t+d);
-       sources.push(s);s.start(t,0,d);
-       if(i)s.onended=()=>{if(key===token){cancelAnimationFrame(frame);read.textContent='Pilih A atau B';tog(false)}};
-     }
-     function tick(){read.textContent=ctx.currentTime<base+d?'A':ctx.currentTime<base+d+.18?'…':'B';frame=requestAnimationFrame(tick)}tick();
-   }),true);
-   const votes=['A','B','Setara / tak pasti'].map((id,i)=>button('pkVote'+i,id,()=>musicTest(index+1,id===side?filters:accepted)));
-   function tog(b){votes.forEach(x=>x.disabled=b);start.disabled=b}
-   pauseScreen=()=>{stop();tog(true);start.disabled=false;read.textContent='Dijeda. Dengar semula.'};
-   tog(true);start.disabled=false;
  }
  const events={signal:controller.signal};
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseScreen()},events);
@@ -353,7 +335,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
  const detail=extra&&mode==='detail';
  const priorSession=extra&&state.sessions.find(x=>x.id===state.lastSavedSessionId);
  if(focus||detail){
-   if(!priorSession?.deltas||isDraft(priorSession)||!validDistributions(priorSession.posteriorDistributions)||!priorSession.bandTrialCounts)
+   if(!priorSession?.deltas||(isDraft(priorSession)&&(!focus||recoveryBand(priorSession)!==mode))||!validDistributions(priorSession.posteriorDistributions)||!priorSession.bandTrialCounts)
      return showToast('Gunakan ujian penuh untuk sesi ini.','amber');
    if(state.source==='file'&&(!state.customBuffer||state.analyzing))return showToast('Sediakan lagu dahulu.','amber');
    if(detail&&!detailQueue(priorSession).length)return showToast('Treble kurang jelas. Cuba lagu lain.','amber');
@@ -370,6 +352,8 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   if(state.source==='file' && state.analyzing){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}
   if(state.step===3 && state.probe.playing)stopProbe();
   if(state.isPlaying)stopAudio();
+  state.runHz=extra?sessionBands(priorSession)[0].freq:60;
+  state.recovering=!!(focus&&isDraft(priorSession));
   state.focusBand=focus?mode:null;state.detailOnly=detail;
   state.autoLevel=true;setAutoLevelBtn();
   state.testActive = true;
@@ -378,7 +362,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   state.sensitivityV5 = extra ? [...(state.sessions.find(x=>x.id===state.lastSavedSessionId)?.sensitivityV5||[])] : [];
   state.heardMsC=0; state.uncertainV5=0;initChecks();
   if (!extra) {
-    state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
+    state.fitNote=$('fitNote')?.value.trim()||'';state.runName=$('iemNameInput').value.trim();state.runFr=state.setupFrPoints;state.runRig=$('setupFrRig').value;state.runFrName=state.setupFrName;
     state.deltas = zeros(); state.history = [];
     state.refining = false; state.lastSavedSessionId = null;
     state.phase = 'macro'; state.macroIdx = 0;
@@ -392,7 +376,7 @@ function startBlindTest(extra=false,checked=false,mode='all'){
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = '';
   if (extra) {
     const old=state.sessions.find(x=>x.id===state.lastSavedSessionId);state.runName=old?.name||'';
-    if(old)state.deltas=old.deltas?[...old.deltas]:BANDS.map(b=>PEQEngine.evalGridAt(old.deltaCurve,b.freq));
+    if(old)state.deltas=old.deltas?[...old.deltas]:sessionBands(old).map(b=>PEQEngine.evalGridAt(old.deltaCurve,b.freq));
     state.runFr=old?.frCurve||null;state.runRig=old?.measurementRig||'unknown';state.runFrName=old?.frName||'';
     state.fine=[...fineOf(old)];
     const samePeaks=JSON.stringify(sessionCuts(old?.peakHz))===JSON.stringify(sessionCuts(state.runPeak));
@@ -443,11 +427,18 @@ function h3(a,b,c){
  return -(a? a*Math.log2(a):0)-(b? b*Math.log2(b):0)-(c? c*Math.log2(c):0);
 }
 function expectedInformationGain(p,gA,gB){
- let a=0,b=0,c=0,h=0;
- for(let j=0;j<73;j++){
-   const l=choiceLikelihoods(-9+j*.25,gA,gB),w=p[j];
-   a+=w*l.A;b+=w*l.B;c+=w*l.TIE;h+=w*h3(l.A,l.B,l.TIE);
- }
+ // Outside the two gains the distance difference is constant.
+ const lo=Math.min(gA,gB),hi=Math.max(gA,gB);
+ let a=0,b=0,c=0,h=0,j=0,w=0;
+ const add=(theta,mass)=>{
+   const l=choiceLikelihoods(theta,gA,gB);
+   a+=mass*l.A;b+=mass*l.B;c+=mass*l.TIE;h+=mass*h3(l.A,l.B,l.TIE);
+ };
+ while(j<p.length&&-9+j*.25<=lo)w+=p[j++];
+ if(w)add(lo,w);
+ while(j<p.length&&-9+j*.25<hi){add(-9+j*.25,p[j]);j++}
+ w=0;while(j<p.length)w+=p[j++];
+ if(w)add(hi,w);
  return Math.max(0,h3(a,b,c)-h);
 }
 function bestPair(i){
@@ -466,6 +457,24 @@ function bestPair(i){
  }
  best.lapse=state.lapse6;pairCache.set(p,best);return best;
 }
+// After minimum coverage, favour audible information per second. A change to
+// neighbouring filters since a band's last vote can justify a new comparison.
+function bandUtility(i){
+ const pair=bestPair(i);
+ if(state.source!=='file'||!state.autoClip)return pair.score;
+ const last=state.trialLog.findLast(o=>o.bandIdx===i&&!o.cancelled);
+ const q=last?.clip9?.quality??state.bandClips?.[i]?.suitability??.25;
+ const contrast=last?.window7?.contrastDb;
+ const audible=Number.isFinite(contrast) ? .65+.35*Math.min(1,contrast/3) : 1;
+ const seconds=i===0||i===3?4:3;
+ let drift=0;
+ if(last?.profileA){
+   const bands=trialBands(),f=bands[i].freq;
+   const neighbours=v=>PEQEngine.evalBandsDb(f,v.map((x,k)=>k===i?0:x),48000,bands);
+   drift=Math.min(2,Math.abs(neighbours(state.deltas)-neighbours(last.profileA)));
+ }
+ return pair.score*(.5+.5*Math.min(1,q))*audible*(1+.12*drift)*3/seconds;
+}
 function chooseNextBand() {
   if(state.focusBand!=null)return state.focusBand;
   const counts=state.bandTrialCounts;
@@ -477,7 +486,7 @@ function chooseNextBand() {
   const candidates=under.length?under:eligible;
   let best=candidates[0] ?? 0, bestScore=-Infinity;
   for (const i of candidates) {
-    const score=bestPair(i).score * (weakBand(i) && !under.length ? .45 : 1)
+    const score=(under.length?bestPair(i).score:bandUtility(i)) * (weakBand(i) && !under.length ? .45 : 1)
       * (i===state.lastBandIdx ? .94 : 1) / (1+(state.weakTrials[i]||0)*.5) / (1 + Math.max(0,counts[i]-2)*.025);
     if(score>bestScore){bestScore=score;best=i;}
   }
@@ -516,10 +525,11 @@ function prepareRound() {
     state.profileA=[...state.deltas];state.profileB=[...state.deltas];
     r={phase:'control',bandIdx:Math.floor(Math.random()*NB)};
   }else if(state.phase==='validate'){
+    state.deltas=outputGains();
     const targetSide=Math.random()<.5?'A':'B';
     state.profileA=targetSide==='A'?[...state.deltas]:zeros();
     state.profileB=targetSide==='B'?[...state.deltas]:zeros();
-    r={phase:'validate',bandIdx:-1,targetSide,fineA:targetSide==='A'?state.fine:fine0(),fineB:targetSide==='B'?state.fine:fine0()};
+    r={phase:'validate',bandIdx:-1,targetSide,fit:validationFit(),fineA:targetSide==='A'?state.fine:fine0(),fineB:targetSide==='B'?state.fine:fine0()};
   }else if (state.phase === 'macro') {
     const axis = MACRO_AXES[state.macroIdx], flip = Math.random() < .5 ? 1 : -1, offset = axis.vec.map(v => axis.amp * v * flip);
     const pair = clampProfilePair(state.deltas, offset);
@@ -539,12 +549,14 @@ function prepareRound() {
   } else {
     const bandIdx=retry?.band??chooseNextBand(),pair=setPairForBand(bandIdx,retry);
     state.pendingRetry=null;
-    r = { phase:'band', bandIdx, ...pair, alternate:retry?.alternate, retrying:!!retry }; state.lastBandIdx = bandIdx;
+    const reason=retry?'retry':state.focusBand!=null?'focus':state.bandTrialCounts[bandIdx]<2?'coverage':'adaptive';
+    r = { phase:'band', bandIdx, reason, ...pair, alternate:retry?.alternate, retrying:!!retry }; state.lastBandIdx = bandIdx;
   }
   r.fineA??=state.fine;r.fineB??=state.fine;
   r.id = 'trial_' + state.roundCount + '_' + Math.floor(Math.random() * 1e6);
   if(r.bandIdx===3&&state.bandAltIdx)r.vocalIndex=r.alternate?.index??state.bandAltIdx[3]??0;
-  state.currentTrial = r;resetPass();state.activeSide=state.passOrder[0]||state.activeSide;$('unsureV5').textContent=r.phase==='sensitivity'?'↻ Ulang A/B/C':'↻ Ulang A/B';
+  state.currentTrial = r;
+  resetPass();state.activeSide=state.passOrder[0]||state.activeSide;$('unsureV5').textContent=r.phase==='sensitivity'?'↻ Ulang A/B/C':'↻ Ulang A/B';
   state.heardMsC=0;
   state.heardMsA = 0; state.heardMsB = 0; state.dwellStartedAt = 0; lastDwellUiKey = '';
   if(state.isPlaying)startAudio();
@@ -592,7 +604,9 @@ function restoreBlindState(x) {
   if(state.source==='file'&&state.bandClips)renderClipPreview();
 }
 function observationStrength(i,weak){
-  return weak ? .32 : 1;
+  if(weak)return .32;
+  const q=state.currentTrial?.clip9?.quality;
+  return Number.isFinite(q)?Math.max(.32,Math.min(1,.32+(q-.25)*1.7)):1;
 }
 function updatePosterior(bandIdx,gA,gB,choice,
   strength=observationStrength(bandIdx,weakBand(bandIdx,state.currentTrial)),lapse=lapseRate()) {
@@ -637,7 +651,9 @@ function submitChoice(choice) {
   if(state.cross&&choice==='SKIP')return;
   const r = state.currentTrial;
   if(state.cross)return crossVote(choice);
-  state.history.push(snapshotBlindState());
+  const snapshot=snapshotBlindState();
+  snapshot.answer=choice;
+  state.history.push(snapshot);
   if(state.source==='file'&&r.clip9){
     const heard=Math.max(state.heardMsA,state.heardMsB,state.heardMsC)/1000;
     const interval=heardInterval(r.clip9,heard);
@@ -676,7 +692,7 @@ function submitChoice(choice) {
     prepareRound(); return;
   }
   if(r.phase==='control'){
-    recordControl(choice==='TIE');state.roundCount++;state.phase='band';prepareRound();return;
+    recordControl(choice==='TIE');state.roundCount++;state.phase=state.recovering?afterBands():'band';prepareRound();return;
   }
   if(r.phase==='detail'){
     if(choice!=='TIE')state.candidate[r.index]=(choice==='A'?r.fineA:r.fineB)[r.index]*.75;
@@ -714,7 +730,7 @@ function submitChoice(choice) {
   const strength=observationStrength(bandIdx,weak),lapse=lapseRate();
   if(weak)state.weakTrials[bandIdx]++;
   const prediction=updatePosterior(bandIdx,r.gA,r.gB,choice,strength,lapse);
-  state.trialLog.push({ ...r, choice,prior,prediction,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
+  state.trialLog.push({ heardMs:[state.heardMsA,state.heardMsB], ...r, choice,prior,prediction,weak,strength,lapse,cancelled:false,context:stimulusKey(), profileA:[...state.profileA], profileB:[...state.profileB] });
   state.indivTrials++;  state.roundCount++;
   state.bandTrialCounts[bandIdx] = (state.bandTrialCounts[bandIdx] || 0) + 1;
   state.deltas[bandIdx] = state.posteriorStats[bandIdx].mean;
@@ -730,6 +746,8 @@ function shouldFinishBlind(){
  if(state.omitted8.every(x=>x>=2))return true;
  if(state.refining)return (state.indivTrials>=6&&stats.avg<=.50)||state.indivTrials>=10;
  if(!state.refining && state.extraBands.length && state.indivTrials<16)return false;
+ if(state.source==='file'&&state.autoClip&&state.indivTrials>=12&&state.catchPassed===true&&
+    counts.every(n=>n>=2)&&stats.max<=1.65&&counts.every((_,i)=>bandUtility(i)<.07))return true;
  const useful=state.posteriorStats.some((v,i)=>state.omitted8[i]<2&&counts[i]>=2&&!weakBand(i)&&v.sd>1.2);
  return state.indivTrials>=16 || (state.indivTrials>=12&&counts.every((n,i)=>n>=2||state.omitted8[i]>=2)&&!useful) || (state.indivTrials>=12 && counts.every(n=>n>=2) &&
    stats.avg<=1.05 && stats.max<=1.65 && state.catchPassed===true);
@@ -739,4 +757,15 @@ function undoRound() {
   if (state.step !== 2 || !state.history.length) return;
   restoreBlindState(state.history.pop());
   showToast('Pusingan dipulihkan sepenuhnya.', 'indigo');
+}
+
+// For a single measured IEM, target minus its own FR equals the personal delta.
+// Mirror the saved 48 kHz grid and the direct evaluator at other sample rates.
+function validationFit(){
+ if(!state.runFr)return null;
+ const sr=audioCtx?.sampleRate||48000;
+ const at=f=>PEQEngine.evalBandsDb(f,state.deltas,sr,trialBands())+fineAt(f,state.fine,sr);
+ const grid=sr===48000?LOG_FREQS.map(f=>Math.round(at(f)*100)/100):null;
+ const fit=PEQEngine.fitNonLinearPEQ(grid?f=>PEQEngine.evalGridAt(grid,f):at,{mode:state.peqFitMode,sr,bands:trialBands()});
+ return {filters:fit.filters,peaks:remainingPeaks(sessionCuts(state.runPeak),fit.filters,sr)};
 }

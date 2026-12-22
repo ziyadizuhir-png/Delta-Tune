@@ -21,8 +21,10 @@ function reviewSession(){
  // Compare sequential predictions against uniform A/B/TIE responses.
  // This is a heuristic with adaptive trials, not a significance test.
  const predicted=evidence.filter(x=>x.prediction>0&&Number.isFinite(x.prediction));
- const poorFit=!state.refining&&predicted.length>=NB*2&&
-   predicted.reduce((sum,x)=>sum+Math.log(3*x.prediction),0)<-Math.log(10);
+ const logFit=!state.refining&&predicted.length>=NB*2
+   ? predicted.reduce((sum,x)=>sum+Math.log(3*x.prediction),0):null;
+ const poorFit=logFit!==null&&logFit < -Math.log(10);
+ const belowChance=logFit!==null&&logFit<0;
  const flags=[];
  if(poorFit)flags.push('Corak pilihan sukar diramal');
  if(state.overlap9)flags.push('Semakan akhir berkongsi sebahagian petikan ujian');
@@ -32,6 +34,7 @@ function reviewSession(){
  if(failures)flags.push(failures===2?'Kedua-dua kawalan tidak sepadan':'Satu kawalan tidak sepadan');
  if(controls.includes(null))flags.push('Kawalan dilangkau');
  if(state.detailAccepted && state.fineTested.length && state.source==='file'&&weakBand(5))flags.push('Treble perlu disemak');
+ if(state.finalVote==='unknown')flags.push('EQ akhir belum disahkan');
  if(!state.finalVote)flags.push('Sesi tamat awal');
  if(!state.refining&&state.bandTrialCounts.some(n=>n<2))flags.push('Liputan belum lengkap');
  if(n && decisive<=evidence.length*.25)flags.push('Terlalu banyak jawapan setara untuk membezakan pilihan');
@@ -42,7 +45,7 @@ function reviewSession(){
  if(state.trialContext!==stimulusKey()||state.trialLog.some(x=>x.context!==stimulusKey()))flags.push('Keadaan ujian berubah');
  if(state.finalVote==='stock')flags.push('Bunyi asal lebih disukai');
  if(state.finalVote==='tie')flags.push('Tiada kelebihan jelas berbanding bunyi asal');
- return {poorFit,decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
+ return {poorFit,belowChance,decisive,controls:[...controls],failures,biased:a+b>=6&&Math.max(a,b)/(a+b)>=.9,indeterminate:!!evidence.length&&decisive<=evidence.length*.25,evidenceCount:evidence.length,control:state.control,detail:state.detailAccepted,detailCount:state.fineTested.length,flags,n,valid:valid.length,passed,hits,probes:probes.length,weak,weakBands:[...state.weakTrials],skippedBands:[...state.omitted8],conflicts:BANDS.map((_,i)=>valid.filter(c=>c.band===i&&!c.passed).length),validation:state.finalVote,replayed:state.uncertainV5||0,refined:!!state.refining};
 }
 function calcConfidenceScore(counts=state.bandTrialCounts){
  if(!state.posteriorStats?.length)return null;
@@ -58,12 +61,48 @@ function calcConfidenceScore(counts=state.bandTrialCounts){
  if(d.biased)reliability *= (d.passed===2 && !d.failures) ? .90 : .35;
  let quality=Math.round(estimate*reliability);
  const repeatIssue=d.valid<2||d.passed<d.valid;
- if(!state.refining&&[d.poorFit,repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
+ if(!state.refining&&[d.belowChance,repeatIssue,d.failures>0].filter(Boolean).length>=2)quality=Math.min(quality,52);
  const focused=state.focusBand!=null;
  if(!d.validation||(!state.detailOnly&&(d.indeterminate||d.evidenceCount<(focused?2:3)))||(!state.refining&&coverage<.66))quality=Math.min(49,quality);
  if(!state.refining&&d.valid===2&&!d.passed)quality=Math.min(50,quality);
- return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-11'};
+ return {sd:+avg.toFixed(2),maxSd:+max.toFixed(2),quality,coverage,estimate:Math.round(estimate),reliability:Math.round(100*reliability),method:'evidence-6b1'};
 }
 
 // Always let the listener opt into preview after hearing the original.
 function initialCompareMode(){return 'flat'}
+
+// A failed control is never forgiven solely because the session is near 55.
+function recoveryBand(s){
+ const d=s?.review;
+ if(s?.archived||!isDraft(s)||!(s.confidence?.quality>=45)||!d||d.refined||d.validation!=='target'||
+    d.valid!==2||d.passed!==2||d.failures>1||d.biased||d.poorFit||d.belowChance||d.indeterminate||
+    !['guided-v11','guided-6b1'].includes(s.testEngine)||!finiteArr(s.deltas,NB)||
+    !validDistributions(s.posteriorDistributions)||!finiteArr(s.bandTrialCounts,NB)||
+    s.bandTrialCounts.filter(v=>v<2).length!==1)return -1;
+ return s.bandTrialCounts.findIndex(v=>v<2);
+}
+function outputGains(){
+ // Keep the raw posterior for subsequent inference. Only shrink playback/export.
+ return state.deltas.map((v,i)=>{
+   if(state.detailOnly||(state.focusBand!=null&&state.focusBand!==i))return v;
+   const strength=state.trialLog.reduce((n,o)=>n+(!o.cancelled&&o.bandIdx===i?o.strength:0),state.inheritedCounts?.[i]||0);
+   if(!strength)return 0;
+   return state.posteriorStats[i].mean*Math.min(1,strength/2);
+ });
+}
+function comparisonHistory(s){
+ if(!s.name||!s.deltas||!s.bandTrialCounts||!s.posteriorDistributions||isDraft(s)||s.review?.refined||s.archived)return null;
+ const other=state.sessions.filter(t=>t.id!==s.id&&t.name===s.name&&!t.archived&&!isDraft(t)&&
+   !t.review?.refined&&t.posteriorDistributions&&t.bandTrialCounts&&t.deltas&&
+   t.measurementRig===s.measurementRig&&sessionBands(t)===sessionBands(s)&&
+   JSON.stringify(t.frCurve||null)===JSON.stringify(s.frCurve||null)&&
+   JSON.stringify(t.peakHz||[])===JSON.stringify(s.peakHz||[])&&t.fitNote===s.fitNote);
+ if(!other.length)return null;
+ const stable=[],variable=[];
+ BANDS.forEach((b,i)=>{
+  const a=[s,...other].filter(x=>x.bandTrialCounts[i]>=2).map(x=>x.deltas[i]);
+  if(a.length>=2)(Math.max(...a)-Math.min(...a)<=1.5?stable:variable).push(b.name);
+ });
+ return stable.length+variable.length?'Perbandingan sesi · '+stable.length+' jalur dalam julat 1.5 dB.'+
+   (variable.length?' Berubah lebih banyak pada '+variable.join(', ')+'.':''):'';
+}

@@ -1,5 +1,6 @@
 function finishTest() {
   stopAutoSwitch(); accumulateDwell();
+  if(state.testActive&&state.posteriorStats?.length===NB)state.deltas=outputGains();
   $('testProgressBar').style.width = '100%'; $('progressWrap').setAttribute('aria-valuenow', 100);
   state.deltas = state.deltas.map(v => Number.isFinite(v)?v:0);
   state.testActive = false; state.currentTrial = null;state.passOrder=[];
@@ -21,13 +22,29 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
   const deltasToSave = fromTestRun ? [...state.deltas] : getPersonalDeltaGains(state.intensity);
   const frToSave=fromTestRun && state.runFr ? [...state.runFr] : null;
   const fine=fromTestRun?[...fineOf(state)]:combinedFine(state.intensity);
-  const deltaCurve=LOG_FREQS.map(f=>Math.round((PEQEngine.evalBandsDb(f,deltasToSave)+fineAt(f,fine))*100)/100);
+  const subHz=fromTestRun?state.runHz:sessionBands(getPersonalTargetSessions()[0])[0].freq;
+  const deltaCurve=LOG_FREQS.map(f=>Math.round((PEQEngine.evalBandsDb(f,deltasToSave,48000,sessionBands({subHz}))+fineAt(f,fine))*100)/100);
   const counts=state.bandTrialCounts.map((n,i)=>n+(state.refining?state.inheritedCounts[i]:0));
   const confidence = fromTestRun ? calcConfidenceScore(counts) : null;
   const review=fromTestRun&&state.checks?reviewSession():null;
   const catchPassed = fromTestRun && typeof state.catchPassed === 'boolean' ? state.catchPassed : null;
   const existing = (isAuto && state.refining) ? state.sessions.find(s => s.id === state.lastSavedSessionId) : null;
+  const diagnostics=fromTestRun?(state.history||[]).map(snap=>{
+    const o=snap.currentTrial;
+    const obs=state.trialLog.find(v=>v.id===o.id);
+    return {phase:o.phase,reason:o.reason||o.phase,answer:snap.answer,
+      heardMs:[snap.heardMsA,snap.heardMsB,snap.heardMsC],
+    band:o.bandIdx,gA:o.gA,gB:o.gB,weight:obs?.strength,trimDb:o.trimDb,
+    contrastDb:o.window7?.contrastDb,clipQuality:o.clip9?.quality,offset:o.clip9?.start,cancelled:obs?.cancelled};
+  }):[];
   if (existing) {
+    const recovered=state.recovering&&recoveryBand(existing)===state.focusBand&&
+      review.controls.length===1&&review.controls[0]===true&&review.weak===0&&
+      review.decisive>=2&&counts.every(n=>n>=2)&&!review.biased;
+    if(state.recovering&&!recovered){
+      selectSaved(existing);state.hasUnsavedTestRun=false;
+      showToast('Pemulihan belum cukup. Draf asal dikekalkan.','amber');return;
+    }
     if(state.focusBand!=null||state.detailOnly){
       // Never publish an incomplete follow-up or overwrite a valid result with it.
       if(!confidence||confidence.quality<55||state.finalVote!=='target'||(state.focusBand!=null&&(review.evidenceCount<2||review.indeterminate))||
@@ -41,12 +58,17 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
         review[k]=review[k].map((n,i)=>n+(Number(existing.review?.[k]?.[i])||0));
       }
     }
-    const previous={...existing,id:existing.id+'_before_'+Date.now(),name:existing.name+' (sebelum diperhalusi)'};
+    const previous={...existing,archived:true,id:existing.id+'_before_'+Date.now(),name:existing.name+' (sebelum diperhalusi)'};
     state.sessions.push(previous);
     if(review){
       review.previous=existing.review?.flags?.length||0;
       if(review.previous)review.flags.push('Sesi asal pernah ditanda. Sahkan dengan ujian baharu');
-      if(existing.confidence)confidence.quality=Math.min(confidence.quality,existing.confidence.quality);
+      if(recovered){
+        confidence.quality=Math.min(74,confidence.quality);
+        review.flags=['Draf dipulihkan · semak bunyi sebelum eksport'];
+        review.recovered=true;
+        review.valid=existing.review.valid;review.passed=existing.review.passed;
+      }else if(existing.confidence)confidence.quality=Math.min(confidence.quality,existing.confidence.quality);
       existing.review=review;
     }
     existing.peakHz=state.runPeak;existing.fine=fine;existing.deltas = [...deltasToSave]; existing.deltaCurve = deltaCurve;
@@ -64,7 +86,9 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     existing.bandTrialCounts = counts;
     existing.sensitivityV5=[...(state.sensitivityV5||[])];
     existing.trialCount = (existing.trialCount||0)+(state.indivTrials||0);
-    existing.testEngine = 'guided-v11'; existing.apreVersion = 1;
+    if(recovered)existing.draft=false;
+    existing.subHz=subHz;existing.diagnostics=diagnostics;
+    existing.testEngine = 'guided-6b1'; existing.apreVersion = 1;
     selectSaved(existing);
     state.hasUnsavedTestRun = false;
     persistSessions(); return;
@@ -86,7 +110,8 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     bandTrialCounts: fromTestRun ? counts : null,
     sensitivityV5:fromTestRun?[...(state.sensitivityV5||[])]:null,
     trialCount: fromTestRun ? (state.indivTrials || 0) : 0,
-    testEngine: fromTestRun ? 'guided-v11' : 'manual-profile',
+    subHz,diagnostics,fitNote:fromTestRun?state.fitNote:'',
+    testEngine: fromTestRun ? 'guided-6b1' : 'manual-profile',
     apreVersion: 1,
   };
   state.sessions.unshift(session);

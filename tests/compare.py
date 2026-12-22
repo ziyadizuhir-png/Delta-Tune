@@ -11,7 +11,7 @@ with sync_playwright() as w:
     browser = w.chromium.launch(executable_path=os.getenv('CHROMIUM'),
         args=['--no-sandbox','--autoplay-policy=no-user-gesture-required'])
     results = {}
-    for version, directory in ([('b10',baseline)] if baseline else []) + [('b11','.')]:
+    for version, directory in ([('b10',baseline)] if baseline else []) + [('v6b1','.')]:
         page = browser.new_page()
         page.goto((Path(directory)/'index.html').resolve().as_uri())
         results[version] = page.evaluate("""version=>{
@@ -59,7 +59,7 @@ with sync_playwright() as w:
         for scenario, (seconds,rounds,mae,drafts,probes) in results[version].items():
             print(f"{version} {scenario}: {seconds:.1f}s, {rounds:.2f} rounds, {mae:.3f} dB MAE, {drafts} drafts/100, {probes} ABC",flush=True)
         page.close()
-    for scenario,(seconds,rounds,mae,drafts,probes) in results['b11'].items():
+    for scenario,(seconds,rounds,mae,drafts,probes) in results['v6b1'].items():
         assert rounds<=28 and probes<=4
         if scenario=='consistent':
             assert drafts<5 and mae<.6
