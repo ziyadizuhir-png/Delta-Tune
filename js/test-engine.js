@@ -170,13 +170,36 @@ function peakChain(input,output){
 function peakLimit(sr){
  return Math.min(12000,Math.floor(.46*sr/2**(1/6)));
 }
-function checkPeak(done,allowCut=true,previous=[]){
+// Position on the log sweep at estimated audible time. Manual delay replaces
+// the browser estimate. Neither compensates for human reaction time.
+function sweepPosition(from,to,duration,elapsed,delay){
+ const fraction=Math.max(0,Math.min(1,(elapsed-delay)/duration));
+ return Math.round(from*(to/from)**fraction);
+}
+function checkPeak(done,allowCut=true,previous=[],previousChecks=[]){
  if(!(state.volume>0))return showToast('Volum aplikasi dimatikan. Laraskan pada tahap selesa.','amber');
  const box=$('peakCheck');if(box.open)return;const controller=new AbortController();
  stopProbe();stopAudio();ensureAudio();
  const ctx=audioCtx, title=$('pkTitle'),msg=$('pkPrompt'),read=$('pkFreq'),panel=$('pkPanel'),bar=$('pkBar');
  const limit=peakLimit(ctx.sampleRate),old=sessionCuts(previous);
- const canCut=allowCut;
+ const canCut=allowCut,checks=[];
+ let manualDelay=null;
+ function delaySeconds(){
+   if(manualDelay!==null)return manualDelay;
+   return Number.isFinite(ctx.outputLatency)?Math.max(0,Math.min(.5,ctx.outputLatency)):0;
+ }
+ function scan(from,to,duration,update,complete){
+   const key=token,start=ctx.currentTime+.06,delay=delaySeconds();
+   tone(from,start,duration,0,to);
+   function tick(){
+     if(key!==token||closed)return;
+     const elapsed=ctx.currentTime-start;
+     update(sweepPosition(from,to,duration,elapsed,delay),elapsed>=delay);
+     if(elapsed>=duration+delay)return complete();
+     frame=requestAnimationFrame(tick);
+   }
+   tick();
+ }
  let marks=[],cuts=[],token=0,sources=[],frame,pauseScreen=stop,idx=0,closed=false;
  function cleanup(){
    if(closed)return;
@@ -204,7 +227,9 @@ function checkPeak(done,allowCut=true,previous=[]){
  }
  function finish(list){
    if(closed||document.hidden||!state.volume)return;
-   cleanup();box.close();state.runPeak=sessionCuts(list);done();
+   cleanup();box.close();state.runPeak=sessionCuts(list);
+   state.runPeakChecks=list===old?previousChecks:list===cuts?checks:[];
+   done();
  }
  function tone(hz,t,duration,db=0,end=hz){
    const s=ctx.createOscillator(),g=ctx.createGain(),level=toneLevel*10**(db/20);
@@ -227,7 +252,7 @@ function checkPeak(done,allowCut=true,previous=[]){
     button('pkDone','Teruskan tanpa saringan',()=>decide([]));return;
   }
   page('1 · Cari peak',canCut?'Seret untuk melaras. T sahaja memadai. S dan E menganggar lebar.':'Saringan sahaja. Tanda tidak disimpan untuk IEM luaran.');
-  let f=4000,auto=false,draft={},point,started;
+  let f=4000,draft={};
   const slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=10000;slider.value=0;slider.setAttribute('aria-label','Frekuensi 4000 hingga '+limit+' Hz');panel.append(slider);
   function display(){
    read.textContent=f+' Hz · '+marks.length+'/2';
@@ -235,7 +260,7 @@ function checkPeak(done,allowCut=true,previous=[]){
    for(const k of ['S','T','E'])$( 'pk'+k).textContent=(k==='T'?'Tanda puncak · T':k)+' '+(draft[k]||'—');
    save.disabled=!draft.T||marks.length>=2;
   }
-  function halt(){stop();auto=false}
+  function halt(){stop()}
   pauseScreen=()=>{halt();display();msg.textContent='Dijeda. Tanda anda dikekalkan.'};
   function manual(hz){
    halt();f=Math.max(4000,Math.min(limit,Math.round(hz)));display();
@@ -246,15 +271,28 @@ function checkPeak(done,allowCut=true,previous=[]){
   row(button('pkMinus','−50 Hz',()=>manual(f-50)),button('pkPlus','+50 Hz',()=>manual(f+50)));
   row(button('pkPlay','▶ Auto',()=>{
    halt();whenRunning(()=>{if(f>=limit-10)f=4000;
-   auto=true;started=ctx.currentTime+.06;point=f;
-   const dur=Math.max(.07,20*Math.log(limit/f)/Math.log(3)),osc=tone(f,started,dur,0,limit);
-   function tick(){if(!auto)return;f=Math.min(limit,Math.round(point*(limit/point)**(Math.max(0,ctx.currentTime-started)/dur)));display();frame=requestAnimationFrame(tick)}
-   tick();osc.onended=()=>{halt();f=limit;display();msg.textContent='Sweep selesai. Simpan tanda atau teruskan.'};
+   const dur=Math.max(.07,20*Math.log(limit/f)/Math.log(3));
+   scan(f,limit,dur,hz=>{f=hz;display()},()=>{
+     halt();msg.textContent='Sweep selesai. Simpan tanda atau teruskan.';
+   });
    });
   },true),button('pkStop','■ Henti',halt));
   row(...['S','T','E'].map(k=>button('pk'+k,k,()=>{if(draft[k]===f)delete draft[k];else draft[k]=f;display()})));
   const widthOptions=fold('Laraskan lebar · S mula, E akhir',$('pkS'),$('pkE'));
-  panel.append(widthOptions);
+  const delay=uiElement('input','');
+  delay.type='range';delay.min=0;delay.max=500;delay.step=5;delay.id='pkDelay';
+  const delayText=uiElement('label','');delayText.htmlFor=delay.id;
+  function delayLabel(){
+    const ms=Math.round(delaySeconds()*1000);
+    delay.value=ms;
+    delayText.textContent=(manualDelay===null?'Auto':'Manual')+' · '+ms+' ms';
+  }
+  delay.oninput=()=>{halt();manualDelay=+delay.value/1000;delayLabel()};
+  delayLabel();
+  panel.append(widthOptions,fold('Kelewatan audio',delayText,delay,
+    uiElement('small','','Selaraskan paparan sweep jika bunyi Bluetooth lambat. Auto menggunakan anggaran pelayar atau 0 ms.'),
+    button('pkAutoDelay','Guna auto',()=>{halt();manualDelay=null;delayLabel()})));
+
   function commit(){
    const {S,T,E}=draft;
    if(!T||marks.length>=2||((S||E)&&!(S<T&&T<E))||marks.some(x=>Math.abs(Math.log2(x/T))<.08)){
@@ -283,7 +321,39 @@ function checkPeak(done,allowCut=true,previous=[]){
    const slider=document.createElement('input');slider.type='range';slider.min=Math.max(4000,Math.round(f*.91));slider.max=Math.min(limit,Math.round(f*1.09));slider.value=f;slider.setAttribute('aria-label','Frekuensi peak');panel.append(slider);
    function label(){read.textContent=f+' Hz · '+db+' dB · Q '+q+(f>10000?' · Kurang pasti':'')}
    label();
+   const original=marks[idx];
+   let scanning=false,second=null,position=null,needsCheck=false;
+   const reverse=button('pkReverse','↘ Semak dari atas',()=>{
+     if(scanning){
+       if(position===null)return;
+       stop();second=position;resetScan();
+       const close=Math.abs(Math.log2(second/original))<=1/24;
+       needsCheck=!close;
+       f=close?Math.round(Math.sqrt(original*second)):original;
+       slider.value=f;db=0;label();
+       yes.textContent='Tengah lebih kuat';
+       msg.textContent=original+' → '+second+' Hz. '+(close?
+         'Tanda berdekatan. Semak tiga nada pada titik tengah.':
+         'Tanda berbeza. Ulang sweep atau laras secara manual sebelum menyimpan.');
+       return;
+     }
+     whenRunning(()=>{
+       stop();scanning=true;position=null;heard=false;
+       yes.disabled=accept.disabled=slider.disabled=width.disabled=play.disabled=true;
+       msg.textContent='Ketik Tanda apabila nada paling kuat. Jika terlepas, ulang.';
+       reverse.textContent='Tanda puncak';
+       scan(+slider.max,+slider.min,3,(hz,ready)=>{
+         position=ready?hz:null;slider.value=hz;read.textContent=hz+' Hz ↓';
+       },()=>{resetScan();msg.textContent='Tiada tanda baharu. Ulang atau dengar tiga nada.'});
+     });
+   });
+   function resetScan(){
+     scanning=false;position=null;slider.value=f;label();
+     reverse.textContent='↘ Semak dari atas';
+     play.disabled=slider.disabled=width.disabled=false;
+   }
    const play=button('pkPlay','▶ Dengar tiga nada',()=>whenRunning(()=>{
+     if(needsCheck){msg.textContent='Tanda berbeza. Ulang dari atas atau gerakkan slider untuk memilih frekuensi.';return}
      stop();const key=token,t=ctx.currentTime+.05;
      heard=false;yes.disabled=accept.disabled=slider.disabled=width.disabled=true;
      for(let i=-1;i<=1;i++){
@@ -297,7 +367,7 @@ function checkPeak(done,allowCut=true,previous=[]){
      msg.textContent='Hanya nada tengah direndahkan. Jika ketiga-tiga nada kedengaran sama kuat, simpan potongan ke graf. Q ialah anggaran lebar.';
      play.click();
    });
-   button('pkLess','Kurangkan potongan',()=>{
+   button('pkLess','Kurangkan potongan 0.5 dB',()=>{
      if(!heard||db>=0)return;
      db+=.5;label();play.click();
    });
@@ -310,16 +380,17 @@ function checkPeak(done,allowCut=true,previous=[]){
      if(cuts.some(x=>Math.abs(Math.log2(x.freq/f))<.08)){
        msg.textContent='Terlalu dekat dengan puncak pertama. Laraskan frekuensi atau pilih Tiada peak.';return;
      }
+     if(second!==null)checks.push({first:original,second,frequency:f});
      cuts.push({freq:f,gain:db,q});
      idx++;review();
    });
    yes.disabled=accept.disabled=true;
    pauseScreen=()=>{
-     stop();heard=false;yes.disabled=accept.disabled=true;slider.disabled=width.disabled=false;
+     stop();resetScan();heard=false;yes.disabled=accept.disabled=true;
      label();msg.textContent='Dijeda. Dengar semula untuk mengesahkan.';
    };
-   slider.oninput=()=>{heard=false;f=+slider.value;db=0;label();yes.disabled=accept.disabled=true;yes.textContent='Tengah lebih kuat'};
-   button('pkLess','Kurangkan potongan 1 dB',()=>{if(db<0&&heard){db++;label();play.click()}});
+   slider.oninput=()=>{needsCheck=false;heard=false;f=+slider.value;db=0;label();yes.disabled=accept.disabled=true;yes.textContent='Tengah lebih kuat'};
+
    button('pkNo','Tiada peak / tak pasti',()=>{idx++;review()});
  }
  const events={signal:controller.signal};
@@ -341,13 +412,13 @@ function startBlindTest(extra=false,checked=false,mode='all'){
    if(state.source==='file'&&(!state.customBuffer||state.analyzing))return showToast('Sediakan lagu dahulu.','amber');
    if(detail&&!detailQueue(priorSession).length)return showToast('Treble kurang jelas. Cuba lagu lain.','amber');
    // Continue the screened session without changing its notch or baseline.
-   state.runPeak=sessionCuts(priorSession.peakHz);
+   state.runPeak=sessionCuts(priorSession.peakHz);state.runPeakChecks=priorSession.peakChecks||[];
    checked=true;
  }
  if(!checked){
   if(state.source==='file'&&state.analyzing)return showToast('Tunggu Auto-Clip siap.','amber');
   const previous=extra?state.sessions.find(x=>x.id===state.lastSavedSessionId)?.peakHz:[];
-  return checkPeak(()=>startBlindTest(extra,true),true,previous);
+  return checkPeak(()=>startBlindTest(extra,true),true,previous,priorSession?.peakChecks||[]);
  }
 
   if(state.source==='file' && state.analyzing){showToast('Tunggu sebentar sehingga Auto-Clip siap.','amber');return}

@@ -603,7 +603,7 @@ const [screening,terms,signature,chart,sessions,treble,exportBox]=output.childre
 const [sessionHeading,combine,targetBox,method,other,warning,destination,list,replaceFile]=sessions.children;
 
 hero.className='welcome';
-hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 2</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
+hero.innerHTML='<div><small>DELTATUNE  /  V6 BETA 3</small><h1>Cari bunyi pilihanmu</h1><p>4–5 min · Sehingga 28 pusingan</p></div>';
 const waves=uiElement('div','soundMark');waves.setAttribute('aria-hidden','true');
 for(let i=0;i<40;i++){
  const bar=uiElement('i','');
@@ -699,6 +699,31 @@ const graphTools=chart.firstElementChild.lastElementChild;
 const adjust=fold('Tetapan graf & pelarasan',graphTools,$('bandChipsContainer'));
 adjust.addEventListener('toggle',()=>{if(state.step===3)drawTargetGraph()});
 chart.append(adjust);
+// Display-only reference. Keep its declared rig tied to the imported file.
+const refTools=uiElement('div','refTools');
+refTools.innerHTML='<label>Rig fail rujukan <select id="refRig"><option value="">Pilih rig</option><option>711</option><option>5128</option></select></label><label>Target rujukan · TXT / CSV<input type="file" id="refInput" accept=".txt,.csv"></label><small id="refNote" role="status"></small><button id="refClear" hidden>Buang rujukan</button>';
+adjust.lastChild.append(refTools);
+let refRead=0;
+$('refInput').onchange=async e=>{
+ const file=e.target.files[0],rig=$('refRig').value;
+ e.target.value='';
+ if(!file)return;
+ if(!knownRig(rig))return showToast('Pilih rig fail rujukan dahulu.','amber');
+ const id=++refRead;
+ try{
+   const raw=await file.text();
+   if(id!==refRead)return;
+   const curve=PEQEngine.parseFrText(raw);
+   if(!curve||!curve.every(Number.isFinite))throw Error();
+   state.overlay={curve,rig,name:file.name};
+   $('refClear').hidden=false;drawTargetGraph();
+ }catch{if(id===refRead)showToast('Gagal membaca target. Gunakan frekuensi dan dB.','amber')}
+};
+$('refRig').onchange=()=>{refRead++};
+$('refClear').onclick=()=>{
+ refRead++;state.overlay=null;$('refClear').hidden=true;drawTargetGraph();
+};
+
 signature.classList.add('toneCard');
 const screenFold=fold('Saringan sensitiviti',screening);
 const precision9=uiElement('button','jump','Uji sensitiviti terperinci');

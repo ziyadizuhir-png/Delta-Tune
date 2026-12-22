@@ -123,7 +123,15 @@ function drawTargetGraph(hoverFreq = null) {
     }
   }
 
-  const maxAbs = Math.max(1, ...pts.map(p => Math.abs(p.d)), ...indiv.flat().map(Math.abs), ...(fittedPts ? fittedPts.map(p => Math.abs(p.d)) : []));
+  const ref=state.overlay;
+  const compatible=ref&&hasMultiTargetIem()&&knownRig(ref.rig)&&included[0]?.measurementRig===ref.rig;
+  const offset=compatible?getActiveCurveAt(1000,sr)+normOffset-PEQEngine.evalGridAt(ref.curve,1000):0;
+  const overlay=compatible?pts.map(p=>PEQEngine.evalGridAt(ref.curve,p.f)+offset):[];
+  const note=$('refNote');
+  if(note)note.textContent=ref?ref.name+' · '+ref.rig+(compatible?
+    ' · Garis kuning putus-putus, sejajar pada 1 kHz.':
+    ' · Disembunyikan. Pilih target FR dengan rig yang sama.'):'Paparan sahaja. Audio dan eksport kekal sama.';
+  const maxAbs = Math.max(1, ...overlay.map(Math.abs), ...pts.map(p => Math.abs(p.d)), ...indiv.flat().map(Math.abs), ...(fittedPts ? fittedPts.map(p => Math.abs(p.d)) : []));
   const L = [6,10,18,30,50].find(v => v >= maxAbs * 1.1) || 50;
   const dMin = -L, dMax = L;
 
@@ -171,6 +179,12 @@ function drawTargetGraph(hoverFreq = null) {
     ctx.restore();
   }
 
+  if(overlay.length){
+    ctx.save();ctx.strokeStyle='#facc15';ctx.setLineDash([7,4]);ctx.lineWidth=1.8;
+    ctx.beginPath();
+    overlay.forEach((d,i)=>{const x=f2x(pts[i].f),y=d2y(d);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+    ctx.stroke();ctx.restore();
+  }
   if (hoverFreq !== null) {
     const hx = f2x(hoverFreq), hy = d2y(getActiveCurveAt(hoverFreq, sr) + normOffset);
     ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 1;

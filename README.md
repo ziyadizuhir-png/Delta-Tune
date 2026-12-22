@@ -1,6 +1,13 @@
-# DeltaTune v6 Beta 2
+# DeltaTune v6 Beta 3
 
 Bandingkan tetapan EQ secara buta menggunakan lagu sendiri. [Buka versi semasa di GitHub Pages](https://ziyadizuhir-png.github.io/Delta-Tune/). Laman ini mengikuti branch `main`.
+
+## Baharu dalam v6 Beta 3
+
+- **Peak** · Pasang semula IEM, pilih Semak dari atas dan ketik Tanda semasa puncak kedengaran. Sweep pilihan mengambil 3 saat sekitar tanda pertama (±9% dalam julat tersedia). Dua tanda dalam 1/24 oktaf menggunakan purata geometri sebagai titik mula. Jika lebih jauh, ulang atau laras sendiri. Ambang ini heuristik. Semakan tiga nada masih diperlukan untuk menyimpan potongan. Butiran sesi menyimpan pasangan tanda bagi potongan yang diterima.
+- **Kelewatan audio** · Paparan sweep mengikut anggaran outputLatency pelayar jika ada, atau 0 ms. Pilihan manual 0–500 ms menggantikan anggaran untuk saringan semasa. Masa tindak balas pendengar tidak diukur.
+- **Hasil → Ringkasan → Tetapan graf & pelarasan** · Pilih rig dan import target TXT/CSV (frekuensi Hz dan dB). Garis kuning hanya muncul untuk FR dengan rig 711 atau 5128 yang sepadan. Rujukan sejajar pada 1 kHz dan kekal dalam memori sehingga dibuang atau halaman dimuat semula. Ia tidak memasuki audio, solver atau eksport.
+- **Eksperimen** · tests/noisy_probe.py menganggar variasi tenaga sebelum normalisasi untuk jalur segi empat Q30 pada grid Fourier 390 ms. Ini bukan simulasi penuh penapis masa nyata atau ujian pendengar. Nada sempit berhingar belum diaktifkan.
 
 ## Baharu dalam v6 Beta 2
 

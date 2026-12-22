@@ -347,3 +347,9 @@ body>header,.response{background:#0c1011f7;border-color:var(--edge)}
 .mixClips button{flex:1;min-height:44px;border-radius:12px;border:1px solid var(--edge);font-size:14px}
 .mixClips button[aria-pressed=true]{color:var(--mint);background:#15382e}
 #mixDone{display:block;width:100%;min-height:52px;background:var(--mint);color:var(--base);font-weight:700;border-radius:14px;margin-top:14px}
+.refTools{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--edge);font-size:14px;overflow-wrap:anywhere}
+.refTools>*{min-width:0}
+.refTools select,.refTools input,.refTools button{display:block;width:100%;min-height:44px;padding:10px;border-radius:12px;background:var(--paper);color:var(--ink);border:1px solid var(--edge)}
+.refTools small{color:#facc15}
+#pkPanel .fold{margin-top:8px}
+#pkPanel .foldBody{font-size:14px}

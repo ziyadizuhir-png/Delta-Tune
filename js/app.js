@@ -18,6 +18,10 @@ function renderReview(){
  for(const session of chosen){
    const d=session.review;if(!d)continue;
    const c=session.confidence;
+   if(Array.isArray(session.peakChecks))for(const pair of session.peakChecks){
+     if([pair?.first,pair?.second,pair?.frequency].every(Number.isFinite))
+       info.lastChild.append(uiElement('p','',session.name+' · Peak '+pair.first+' / '+pair.second+' Hz · Disimpan '+pair.frequency+' Hz'));
+   }
    if(finiteArr(session.mix?.positions,3)){
      reviewBox.append(uiElement('p','','Slider asal · '+session.mix.positions.map((x,i)=>['Tilt','Bass','Sub-bass'][i]+' '+(100-x)+'% A / '+x+'% B').join(' · ')));
      info.lastChild.append(uiElement('p','','Skor merujuk kepada empat jalur automatik sahaja.'));

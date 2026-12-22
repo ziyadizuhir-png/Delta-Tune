@@ -71,7 +71,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
       }else if(existing.confidence)confidence.quality=Math.min(confidence.quality,existing.confidence.quality);
       existing.review=review;
     }
-    existing.peakHz=state.runPeak;existing.fine=fine;existing.deltas = [...deltasToSave]; existing.deltaCurve = deltaCurve;
+    existing.peakChecks=state.runPeakChecks||[];existing.peakHz=state.runPeak;existing.fine=fine;existing.deltas = [...deltasToSave]; existing.deltaCurve = deltaCurve;
     if (confidence) existing.confidence = confidence;
     if (catchPassed !== null) existing.catchPassed = catchPassed;
     // Refinement keeps the original measurement and rig paired.
@@ -104,6 +104,7 @@ function saveCurrentSession(isAuto = false, nameOverride = null) {
     frCurve: frToSave,
     frName: frToSave ? (state.runFrName || null) : null,
     measurementRig: frToSave ? (state.runRig || 'unknown') : 'unknown',
+    peakChecks:fromTestRun?state.runPeakChecks||[]:[],
     peakHz:fromTestRun?state.runPeak:null,review,confidence: confidence || null,
     catchPassed,
     posteriorStats: fromTestRun ? (state.posteriorStats || []).map(x => ({mean:x.mean, sd:x.sd})) : null,
